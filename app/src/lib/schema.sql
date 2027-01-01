@@ -45,6 +45,9 @@ create table if not exists capturas (
   capturado_em timestamptz not null default now(), hash text not null, ferramenta text not null,
   texto text not null, original bytea, tarefa_id int
 );
+alter table capturas add column if not exists print bytea;
+alter table capturas add column if not exists print_hash text;
+alter table capturas add column if not exists print_em timestamptz;
 create table if not exists trechos (
   id serial primary key, caso_id int not null references casos(id) on delete cascade,
   captura_id int not null references capturas(id) on delete cascade,

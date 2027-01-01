@@ -1,5 +1,6 @@
 'use client';
 /** O que a tela sabe de um ponto e o cartão rasgado que o mostra. */
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, fazer, Link_ } from './base';
 import { arrumar, siteDe, usados, type PontoB } from '../../lib/linhas';
@@ -77,6 +78,7 @@ export function CartaoPonto({ p, todos, busca, recarregar, escolher, fechar }: {
       {busca && busca.etapa !== 'fim' && <p className="miudo">Aprofundando…</p>}
       {repetidos.length > 0 && <div className="miudo">A última busca também achou o que já estava em outro ponto (não foi duplicado):
         {repetidos.map((x) => <div key={x.id} className="base"><button className="elo" onClick={() => { if (x.oculto) fazer(() => api(`pontos/${x.id}`, 'PATCH', { revelar: true }), recarregar); escolher(x.id); }}>{nomeDe(x)}</button></div>)}</div>}
+      {!grupo && <Prints apoios={p.apoios as any[]} recarregar={recarregar} />}
       {!grupo && <Relacoes p={p} todos={todos} recarregar={recarregar} escolher={escolher} />}
       {!deducao && !grupo && p.apoios.length > 0 && <Checagem p={p} todos={todos} mudar={mudar} escolher={escolher} />}
       <div className="acoes">
@@ -96,6 +98,23 @@ export function CartaoPonto({ p, todos, busca, recarregar, escolher, fechar }: {
         {p.apoios.map((a: any) => <div key={a.trecho_id}><Link_ url={a.url} />{a.repete ? <small> · repete {a.repete}</small> : null}<blockquote>{a.texto}</blockquote></div>)}
       </details>}
     </Papel>
+  );
+}
+
+/** Miniatura de cada página que comprova o ponto; sem print, o botão tira um agora. */
+function Prints({ apoios, recarregar }: { apoios: any[]; recarregar: () => void }) {
+  const [tirando, setTirando] = useState(0);
+  const paginas = [...new Map(apoios.filter((a) => a.ferramenta?.includes('readability')).map((a) => [a.captura_id, a])).values()];
+  if (!paginas.length) return null;
+  return (
+    <div className="prints">
+      {paginas.map((a) => a.print_em
+        ? <a key={a.captura_id} href={`/api/capturas/${a.captura_id}/print`} target="_blank" rel="noreferrer" title={`Print de ${siteDe(a.url_final)}, tirado em ${new Date(a.print_em).toLocaleString('pt-BR')}`}>
+            <img src={`/api/capturas/${a.captura_id}/print`} alt={`Print da página de ${siteDe(a.url_final)}`} loading="lazy" /></a>
+        : <button key={a.captura_id} className="elo" disabled={!!tirando}
+            onClick={async () => { setTirando(a.captura_id); await fazer(() => api(`capturas/${a.captura_id}/print`, 'POST'), recarregar); setTirando(0); }}>
+            {tirando === a.captura_id ? 'Tirando o print…' : `📷 tirar print de ${siteDe(a.url_final)}`}</button>)}
+    </div>
   );
 }
 

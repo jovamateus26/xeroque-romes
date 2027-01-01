@@ -120,3 +120,5 @@ details summary { cursor:pointer; color:var(--fraco); font-size:13px; }
 .pessoas-barra { position:absolute; left:12px; bottom:56px; display:flex; gap:8px; }
 .tabuleiro .pessoa .duvida { font-size:22px; font-weight:700; fill:#fff; stroke:#b3202a; stroke-width:5px; paint-order:stroke; }
 .dica { margin:6px 0; } .dica summary { cursor:pointer; font-size:13px; opacity:.8; }
+.prints { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.prints img { width:96px; height:72px; object-fit:cover; object-position:top; border:1px solid #8a6230; display:block; }
