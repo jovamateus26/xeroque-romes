@@ -160,3 +160,11 @@ create table if not exists elos (
 alter table fios drop constraint if exists fios_relacao_check;
 delete from fios a using fios b where a.de=b.de and coalesce(a.para,0)=coalesce(b.para,0) and a.id>b.id;
 update fios set relacao='linha' where relacao<>'linha';
+
+-- pessoas do caso; apelidos são as chaves de nome que apontam para a mesma pessoa
+create table if not exists pessoas (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  nome text not null, apelidos text[] not null, oculta boolean not null default false,
+  foto bytea, foto_mime text, foto_em timestamptz, pos jsonb
+);
+create unique index if not exists pessoas_nome on pessoas (caso_id, (apelidos[1]));
