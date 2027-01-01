@@ -24,6 +24,8 @@ export default function Config() {
 
 const AVISO_GEMINI = 'No plano gratuito, o Google usa o que você envia e as respostas para melhorar os produtos dele, e revisores humanos podem ler. Os termos pedem para não enviar dados pessoais, sensíveis ou confidenciais, e exigem 18 anos ou mais.';
 
+const AVISO_NVIDIA = 'Chave gratuita de teste da NVIDIA (build.nvidia.com): feita para avaliação, com limite de chamadas por minuto, e o que você envia pode ser aproveitado. Confira os termos e não use com dados pessoais de um caso real.';
+
 function Papel({ papel, nome, atual, provedores, recarregar }: any) {
   const [prov, setProv] = useState<string>(String(atual?.provedor_id ?? provedores[0]?.id ?? ''));
   const [modelo, setModelo] = useState<string>(atual?.modelo ?? '');
@@ -57,6 +59,7 @@ function Papel({ papel, nome, atual, provedores, recarregar }: any) {
       </div>
       {lista?.aviso && <small className="bloco">{lista.aviso}</small>}
       {escolhido?.tipo === 'gemini' && <small className="bloco erro">{AVISO_GEMINI}</small>}
+      {escolhido?.url?.includes('integrate.api.nvidia.com') && <small className="bloco erro">{AVISO_NVIDIA}</small>}
     </div>
   );
 }
@@ -84,6 +87,7 @@ function Provedor({ p, recarregar }: { p?: any; recarregar: () => void }) {
         <p><small>Só falta a chave, criada em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer noopener">aistudio.google.com/apikey</a>. Depois de salvar, escolha “Gemini” nas tarefas acima. Ela fica só no servidor.</small></p>
         <label>Chave de API {p?.tem_chave ? '(salva; preencha só para trocar)' : ''}<input name="chave" type="password" autoComplete="off" required /></label>
       </>}
+      {p?.url?.includes('integrate.api.nvidia.com') && <p><small>Crie a chave em <a href="https://build.nvidia.com" target="_blank" rel="noreferrer noopener">build.nvidia.com</a>, salve aqui, escolha “NVIDIA” e um modelo nas tarefas acima e use “Testar conexão”. <span className="erro">{AVISO_NVIDIA}</span></small></p>}
       {tipo === 'openai' && <div className="grade">
         <label>Nome<input name="nome" defaultValue={p?.nome} required /></label>
         <label>URL<input name="url" defaultValue={p?.url} required placeholder="https://…/v1" /></label>

@@ -191,3 +191,21 @@ end $$;
 alter table pessoas add column if not exists candidata bytea;
 alter table pessoas add column if not exists candidata_mime text;
 alter table pessoas add column if not exists candidata_info jsonb;
+
+-- NVIDIA já cadastrada (uma vez só: se você remover, não volta). Só falta a chave.
+insert into provedores (nome,tipo,url) select 'NVIDIA','openai','https://integrate.api.nvidia.com/v1'
+  where not exists (select 1 from config where chave='nvidia_criada') and not exists (select 1 from provedores where url like 'https://integrate.api.nvidia.com/%');
+insert into config (chave,valor) values ('nvidia_criada','true') on conflict do nothing;
+
+-- checagem das notícias: como cada fonte sabe, contradições e as notas que você dá
+alter table trechos add column if not exists como_sabe text;
+alter table trechos add column if not exists como_prova text;
+alter table pontos add column if not exists nota_fonte text check (nota_fonte in ('A','B','C','D','E','F'));
+alter table pontos add column if not exists nota_conteudo int check (nota_conteudo between 1 and 6);
+create table if not exists contradicoes (
+  ponto_id int not null references pontos(id) on delete cascade, outro_id int not null references pontos(id) on delete cascade,
+  citacao text not null, primary key (ponto_id, outro_id)
+);
+
+-- ficha do caso
+alter table casos add column if not exists ficha jsonb;

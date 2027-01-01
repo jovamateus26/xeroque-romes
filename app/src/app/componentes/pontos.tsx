@@ -3,10 +3,12 @@
 import type { ReactNode } from 'react';
 import { api, fazer, Link_ } from './base';
 import { arrumar, siteDe, usados, type PontoB } from '../../lib/linhas';
+import { checar, COMO_SABE, CONTEUDO, FONTE } from '../../lib/checagem';
 
 export type Ponto = PontoB & {
   camada: number; texto: string; titulo: string | null; sobre: string; citacao: string | null; apoios: any[];
   leituras: { titulo: string; texto: string }[] | null; leitura: number; pos: { x: number; y: number } | null; criado_por: string; aberto: boolean; repete: boolean; sob: number | null; caso_id: number;
+  nota_fonte: string | null; nota_conteudo: number | null; contradiz: { id: number; citacao: string }[];
   linha: number | null; e_linha: boolean; linhaDe: number | null; membros: number[]; guardados: number; abriveis: number; oculto: boolean; cortado: boolean;
 };
 
@@ -14,6 +16,8 @@ export function montarPontos(dados: any): Ponto[] {
   return arrumar(dados.pontos.map((p: any) => ({
     ...p, apoios: dados.apoios.filter((a: any) => a.ponto_id === p.id),
     bases: dados.elos.filter((e: any) => e.para === p.id).map((e: any) => e.de),
+    contradiz: (dados.contradicoes ?? []).flatMap((k: any) => k.ponto_id === p.id ? [{ id: k.outro_id, citacao: k.citacao }]
+      : k.outro_id === p.id ? [{ id: k.ponto_id, citacao: k.citacao }] : []),
   }))) as any;
 }
 
@@ -63,6 +67,7 @@ export function CartaoPonto({ p, todos, busca, recarregar, escolher, fechar }: {
       {busca && busca.etapa !== 'fim' && <p className="miudo">Aprofundando…</p>}
       {repetidos.length > 0 && <div className="miudo">A última busca também achou o que já estava em outro ponto (não foi duplicado):
         {repetidos.map((x) => <div key={x.id} className="base"><button className="elo" onClick={() => { if (x.oculto) fazer(() => api(`pontos/${x.id}`, 'PATCH', { revelar: true }), recarregar); escolher(x.id); }}>{nomeDe(x)}</button></div>)}</div>}
+      {!deducao && !grupo && p.apoios.length > 0 && <Checagem p={p} todos={todos} mudar={mudar} escolher={escolher} />}
       <div className="acoes">
         {(p.leituras?.length ?? 0) > 1 && <button onClick={() => mudar({ leitura: p.leitura ? 0 : 1 })}>◐ ler de outro jeito</button>}
         {abrir}
@@ -80,5 +85,29 @@ export function CartaoPonto({ p, todos, busca, recarregar, escolher, fechar }: {
         {p.apoios.map((a: any) => <div key={a.trecho_id}><Link_ url={a.url} />{a.repete ? <small> · repete {a.repete}</small> : null}<blockquote>{a.texto}</blockquote></div>)}
       </details>}
     </Papel>
+  );
+}
+
+function Checagem({ p, todos, mudar, escolher }: { p: Ponto; todos: Ponto[]; mudar: (d: object) => void; escolher: (id: number) => void }) {
+  // Contradição com ponto descartado não pesa.
+  const contra = p.contradiz.map((k) => ({ ...k, outro: todos.find((x) => x.id === k.id && x.estado !== 'descartado') })).filter((k) => k.outro);
+  const c = checar(p.apoios, contra.length > 0);
+  const [nota, motivo] = c.sugestao;
+  return (
+    <details open>
+      <summary>Checagem: {p.nota_fonte ?? 'F'}{p.nota_conteudo ?? 6}</summary>
+      <p className="miudo">{c.fontes} fonte(s) independente(s){c.primeira ? ` · mais antiga: ${c.primeira}` : ''}{c.autores.length ? ` · autor: ${c.autores.slice(0, 3).join(', ')}` : ''}</p>
+      {(p.apoios as any[]).filter((a) => a.como_sabe).map((a) => <p key={a.trecho_id} className="miudo"><strong>{siteDe(a.url)}</strong> {COMO_SABE[a.como_sabe]}{a.como_prova ? <>: <i>“{a.como_prova}”</i></> : null}</p>)}
+      {c.alertas.map((x) => <p key={x} className="alerta">{x}</p>)}
+      {contra.map((k) => <p key={k.id} className="alerta">Contradiz <button className="elo" onClick={() => escolher(k.id)}>{nomeDe(k.outro!)}</button>: <i>“{k.citacao}”</i></p>)}
+      <p className="miudo">Sugestão para o conteúdo: <strong>{nota}, {CONTEUDO[nota]}</strong> ({motivo}).{' '}
+        {p.nota_conteudo !== nota && <button className="elo" onClick={() => mudar({ nota_conteudo: nota })}>aceitar</button>}</p>
+      <label className="miudo">Fonte{' '}
+        <select value={p.nota_fonte ?? 'F'} onChange={(e) => mudar({ nota_fonte: e.target.value })}>
+          {Object.entries(FONTE).map(([k, v]) => <option key={k} value={k}>{k}: {v}</option>)}</select></label>
+      <label className="miudo">Conteúdo{' '}
+        <select value={p.nota_conteudo ?? 6} onChange={(e) => mudar({ nota_conteudo: Number(e.target.value) })}>
+          {Object.entries(CONTEUDO).map(([k, v]) => <option key={k} value={k}>{k}: {v}</option>)}</select></label>
+    </details>
   );
 }

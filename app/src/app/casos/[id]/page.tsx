@@ -5,9 +5,11 @@ import { api, useDados, fazer, Selo, hora, Link_, TabelaTarefas, type Tarefa } f
 import { Origem, NaoAbertas } from '../../componentes/linhas';
 import { montarPontos, nomeDe } from '../../componentes/pontos';
 import { Rede } from '../../componentes/rede';
+import { CamposFicha } from '../../componentes/ficha';
+import { PERFIS } from '../../../lib/ficha';
 
 const ETAPAS: Record<string, string> = { entender: 'entendendo o pedido', buscar: 'buscando', triar: 'escolhendo o que abrir', buscar2: 'buscando a origem', triar2: 'escolhendo o que abrir', ler: 'lendo as páginas', ler2: 'lendo as páginas', montar: 'montando os pontos', fim: 'trabalhando' };
-const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['e', 'E', 'Entendimento'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
+const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['e', 'E', 'Entendimento'], ['f', 'F', 'Ficha'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
 
 export default function PaginaCaso() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +54,9 @@ export default function PaginaCaso() {
           {['pausado', 'cancelado'].includes(caso.estado) && <button className="elo" onClick={() => acao('retomar')}>▶ retomar</button>}
           {andando && <button className="elo" onClick={() => fazer(() => api(`casos/${id}/livre`, 'POST', { parar: true }), recarregar)}>■ parar o aprofundamento</button>}
         </div>
+        <div className="estado">
+          <button className="elo" onClick={() => abrir('Ficha')}>{caso.ficha ? [PERFIS[caso.ficha.perfil]?.nome, caso.ficha.finalidade].filter(Boolean).join(' · ').slice(0, 90) || 'ficha do caso' : 'preencher a ficha do caso'}</button>
+        </div>
         {caso.aviso && <div className="cartao perigo"><strong>A IA parou a investigação.</strong> {caso.aviso}<div><small>Confira a chave, a cota ou o crédito em Configurações e clique em retomar.</small></div></div>}
       </div>
       <nav className="teclas">
@@ -86,6 +91,10 @@ export default function PaginaCaso() {
         {painel === 'Tarefas' && <Tarefas id={id} />}
         {painel === 'Entendimento' && <Entendimento key={`${id}-${caso.versao}-${caso.entendimento ? 1 : 0}`} id={id} caso={caso} recarregar={recarregar} />}
         {painel === 'Decisões' && <Decisoes id={id} />}
+        {painel === 'Ficha' && <form key={id} className="cartao" onSubmit={(e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.currentTarget)); fazer(() => api(`casos/${id}/ficha`, 'PUT', d), () => { recarregar(); setPainel(null); }); }}>
+          <CamposFicha ficha={caso.ficha} />
+          <button className="primario">Salvar ficha</button>
+        </form>}
         {painel === 'Ajuda' && <Ajuda id={id} verDesc={verDesc} setVerDesc={setVerDesc} recarregar={recarregar} />}
       </aside>}
     </div>
@@ -104,6 +113,7 @@ function Ajuda({ id, verDesc, setVerDesc, recarregar }: any) {
         <li>Arraste para um lugar vazio para só mudar de posição. Arraste o fundo para andar; a roda aproxima.</li>
         <li>Clique num fio de dedução para desfazer a ligação. Clique num ponto para ver o cartão.</li>
         <li>No cartão: criar linha de investigação, aprofundar (só ali há busca nova), desligar.</li>
+        <li><b>Fio contínuo</b>: confirmado (nota A1, A2, B1 ou B2). <b>Tracejado</b>: não confirmado. Dê as notas no cartão do ponto. O fio de um assunto ou dedução só fica contínuo se tudo o que o sustenta for confirmado.</li>
         <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Cartaz pardo: conclusão. A cor do fio indica o assunto.</li>
       </ul>
       <p><button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar o que está em “A classificar” (1 chamada)</button></p>

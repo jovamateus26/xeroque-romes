@@ -9,6 +9,7 @@ import { siteDe } from '../../lib/linhas';
 import { CartaoPessoa, urlFoto, type Pessoa } from './pessoa';
 import { aparece, chaveNome } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
+import { confirmado } from '../../lib/checagem';
 
 type XY = { x: number; y: number };
 const CONCLUSAO = 0;
@@ -313,7 +314,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
         {linhas.map((l) => {
           const d = fio(alfinete(l.de), alfinete(l.para));
           return (
-            <g key={`${l.de}-${l.para}`} className={`linha-fio ${l.tipo}${l.acesa ? '' : ' apagada'}`}>
+            <g key={`${l.de}-${l.para}`} className={`linha-fio ${l.tipo}${l.acesa ? '' : ' apagada'}${confirmado(l.de, todos, conta) ? '' : ' nao-confirmada'}`}>
               <path d={d} className="corpo" stroke={l.tipo.includes('sugerida') ? '#8e5fd0' : cor(l.de)} />
               {l.tipo.startsWith('elo') && <path d={d} className="pega" onPointerDown={(e) => { e.stopPropagation(); const r = caixa.current!.getBoundingClientRect(); setElo({ de: l.de, para: l.para, x: e.clientX - r.left, y: e.clientY - r.top }); }} />}
             </g>

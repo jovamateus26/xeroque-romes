@@ -69,7 +69,7 @@ details summary { cursor:pointer; color:var(--fraco); font-size:13px; }
 @keyframes surge { from { opacity:0; transform:scale(.6); } }
 .linha-fio path { fill:none; }
 .linha-fio .corpo { stroke-width:2.6; stroke-linecap:round; opacity:.85; filter:drop-shadow(1px 3px 1px #0005); pointer-events:none; }
-.linha-fio.sugerida .corpo { stroke-dasharray:8 6; } .linha-fio.apagada .corpo { opacity:.35; }
+.linha-fio.nao-confirmada .corpo, .linha-fio.sugerida .corpo { stroke-dasharray:8 6; } .linha-fio.apagada .corpo { opacity:.35; }
 .linha-fio .pega { stroke:transparent; stroke-width:12; cursor:pointer; }
 .fantasma { fill:none; stroke:#fff; stroke-width:2.5; stroke-dasharray:6 6; pointer-events:none; }
 .alfinete { pointer-events:none; filter:drop-shadow(1px 2px 1px #0008); } .alfinete circle + circle { fill:#fff9; }

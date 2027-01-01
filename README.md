@@ -16,6 +16,12 @@ The name is a Brazilian meme spelling of "Sherlock Holmes". The interface and th
 
 People named in a case appear on the board next to the points they are in. Public figures get a photo from Wikimedia Commons automatically (marked for you to check); otherwise a news cover image can be suggested, with credit, for you to confirm. People are stored in a bank shared across cases. No face recognition. Names are sent to Wikimedia and to your AI provider; news photos remain their owners' property.
 
+## News checking
+
+Each clue shows how many independent sources support it, how each one knows (with the quoted passage), contradictions and a suggested content grade (1–6). The source grade (A–F) is always yours. The case file (F key) records profile, purpose and scope. On the board, a solid thread is confirmed (A1, A2, B1 or B2), a dashed one is not. Rationale in [ESTUDO-INVESTIGACAO.md](ESTUDO-INVESTIGACAO.md) (Portuguese). AI signals require a cloud model and only appear on searches run from this version on.
+
+NVIDIA: create a key at build.nvidia.com, save it in the settings screen and pick a model.
+
 ## Run
 
 Requires Docker with Compose.

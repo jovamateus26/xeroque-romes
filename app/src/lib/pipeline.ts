@@ -273,13 +273,20 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
     return false;
   };
   const nuvem = await naNuvem();
+  // A checagem pede mais da IA: só vai para modelos de nuvem.
+  const CHECAR = nuvem ? ' CHECAGEM, em cada ponto: saberes (um por trecho que o sustenta: trecho; como a fonte sabe, segundo o próprio texto: "viu" = presenciou ou tem o documento original, "confirmou" = soube por outro e verificou, "ouviu" = repete o que outro disse, "nao_se_sabe" = não há como saber ou a origem é anônima, "suspeita_falso" = o próprio texto dá razão concreta para achar falso; prova = pedaço copiado letra por letra do trecho que mostra isso, vazio se "nao_se_sabe"); contradiz (só quando o ponto afirma algo incompatível com um PONTO JÁ REGISTRADO: ponto = número dele, citacao = pedaço copiado letra por letra do trecho novo; na dúvida, lista vazia).' : '';
+  const CAMPOS = nuvem ? {
+    saberes: { type: 'array', items: { type: 'object', required: ['trecho', 'como', 'prova'], properties: { trecho: { type: 'integer' }, como: { type: 'string', enum: COMO }, prova: { type: 'string' } } } },
+    contradiz: { type: 'array', maxItems: 3, items: { type: 'object', required: ['ponto', 'citacao'], properties: { ponto: { type: 'integer' }, citacao: { type: 'string' } } } },
+  } : {};
   const r = await perguntar<{ pontos: any[] }>({
-    papel: 'julgar', acao: 'montar pontos', casoId: c.id, tarefaId: t.id, sinal, maxTokens: nuvem ? 4000 : 700,
-    sistema: `Você organiza o que foi encontrado em pontos de uma investigação. Um ponto é uma informação, fala, desmentido ou opinião com relação DIRETA com a pergunta; o que só usa palavras parecidas fica de fora (lista vazia é resposta válida).${pai ? ' Ao aprofundar, vale também tudo o que tiver relação direta com a LINHA A APROFUNDAR (contexto, antecedentes, posições).' : ''} Traga todas as linhas encontradas, sem julgar se são verdadeiras e sem separar a favor de contra. Faça um ponto para cada informação distinta: a fala principal, outras falas, a justificativa dada, o que aconteceu depois, cada reação, crítica, ressalva e posição diferente são pontos separados. Junte no mesmo ponto só os trechos que repetem a mesma informação, mesmo com palavras ou idiomas diferentes. Para cada ponto: trechos (números de todos os que o sustentam), titulo (nome curto, de 2 a 5 palavras, em português), texto (uma frase curta em português, só com o que os trechos dizem), sobre ("fato": se aconteceu ou foi dito; "ideia": opinião sobre a ideia em si), tipo (fala, informacao ou opiniao), quem (autor da fala ou opinião, só se o texto disser; senão vazio), citacao (trecho copiado letra por letra, no idioma original, ou vazio), repete (veículo ou publicação que o texto cita como fonte da informação, ou vazio), mesmo_que (número de um ponto JÁ REGISTRADO que diz exatamente a mesma coisa; se o trecho acrescenta detalhe, reação, crítica ou ressalva, é ponto novo e vale 0). ${SEM_ROTULO} ${AVISO}`,
+    papel: 'julgar', acao: 'montar pontos', casoId: c.id, tarefaId: t.id, sinal, maxTokens: nuvem ? 6000 : 700,
+    sistema: `Você organiza o que foi encontrado em pontos de uma investigação. Um ponto é uma informação, fala, desmentido ou opinião com relação DIRETA com a pergunta; o que só usa palavras parecidas fica de fora (lista vazia é resposta válida).${pai ? ' Ao aprofundar, vale também tudo o que tiver relação direta com a LINHA A APROFUNDAR (contexto, antecedentes, posições).' : ''} Traga todas as linhas encontradas, sem julgar se são verdadeiras e sem separar a favor de contra. Faça um ponto para cada informação distinta: a fala principal, outras falas, a justificativa dada, o que aconteceu depois, cada reação, crítica, ressalva e posição diferente são pontos separados. Junte no mesmo ponto só os trechos que repetem a mesma informação, mesmo com palavras ou idiomas diferentes. Para cada ponto: trechos (números de todos os que o sustentam), titulo (nome curto, de 2 a 5 palavras, em português), texto (uma frase curta em português, só com o que os trechos dizem), sobre ("fato": se aconteceu ou foi dito; "ideia": opinião sobre a ideia em si), tipo (fala, informacao ou opiniao), quem (autor da fala ou opinião, só se o texto disser; senão vazio), citacao (trecho copiado letra por letra, no idioma original, ou vazio), repete (veículo ou publicação que o texto cita como fonte da informação, ou vazio), mesmo_que (número de um ponto JÁ REGISTRADO que diz exatamente a mesma coisa; se o trecho acrescenta detalhe, reação, crítica ou ressalva, é ponto novo e vale 0).${CHECAR} ${SEM_ROTULO} ${AVISO}`,
     usuario: `PERGUNTA: ${e.pergunta}\nAFIRMAÇÃO: ${e.afirmacao}${pai ? `\nLINHA A APROFUNDAR: ${pai.texto}` : ''}\n\nPONTOS JÁ REGISTRADOS:\n${existentes.slice(0, 60).map((p) => `${p.id}. ${curto(p.texto, 140)}`).join('\n') || '(nenhum)'}\n\n${
       trechos.map((x, i) => `TRECHO ${i + 1} (${siteDe(x.url)}, ${x.publicado_em?.slice(0, 10) ?? 'sem data'}, "${curto(x.titulo ?? '', 90)}"):\n<<<\n${x.texto}\n>>>`).join('\n\n')}`,
     esquema: { type: 'object', required: ['pontos'], properties: { pontos: { type: 'array', items: {
-      type: 'object', required: ['trechos', 'titulo', 'texto', 'sobre', 'tipo', 'quem', 'citacao', 'repete', 'mesmo_que'], properties: {
+      type: 'object', required: ['trechos', 'titulo', 'texto', 'sobre', 'tipo', 'quem', 'citacao', 'repete', 'mesmo_que', ...Object.keys(CAMPOS)], properties: {
+        ...CAMPOS,
         trechos: { type: 'array', items: { type: 'integer' } }, titulo: { type: 'string' }, texto: { type: 'string' }, sobre: { type: 'string', enum: ['fato', 'ideia'] },
         tipo: { type: 'string', enum: ['fala', 'informacao', 'opiniao'] }, quem: { type: 'string' }, citacao: { type: 'string' }, repete: { type: 'string' }, mesmo_que: { type: 'integer' } } } } } },
   });
@@ -311,6 +318,19 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
       if (citacao) await q('update pontos set citacao=coalesce(citacao,$2), quem=coalesce(quem,$3) where id=$1', [id, citacao, limpar(p.quem, 120) || null]);
     }
     if (id !== pai?.id) await q('insert into fios (caso_id,de,para,relacao) values ($1,$2,$3,$$linha$$) on conflict do nothing', [c.id, id, pai?.id ?? null]);
+    // Só vale o que vier com um pedaço que exista mesmo no texto lido.
+    for (const s of p.saberes ?? []) {
+      const y = trechos[s.trecho - 1];
+      if (!y || !seus.includes(y) || !COMO.includes(s.como)) continue;
+      const prova = String(s.prova ?? '').trim();
+      const vale = s.como === 'nao_se_sabe' || (prova.length >= 12 && conferir(prova, y.texto) !== 'nao_confere');
+      if (vale) await q('update trechos set como_sabe=$2, como_prova=$3 where id=$1', [y.id, s.como, prova.slice(0, 400) || null]);
+    }
+    for (const k of p.contradiz ?? []) {
+      const prova = String(k.citacao ?? '').trim();
+      if (k.ponto === id || !existentes.some((y) => y.id === k.ponto) || prova.length < 12 || !seus.some((y) => conferir(prova, y.texto) !== 'nao_confere')) continue;
+      await q('insert into contradicoes (ponto_id,outro_id,citacao) values ($1,$2,$3) on conflict do nothing', [id, k.ponto, prova.slice(0, 400)]);
+    }
     const repete = limpar(p.repete, 80);
     for (const y of seus) {
       await q('insert into apoios (ponto_id,trecho_id) values ($1,$2) on conflict do nothing', [id, y.id]);
@@ -454,6 +474,7 @@ export async function pontosDoCaso(casoId: number) {
     apoios: apoios.filter((a) => a.ponto_id === p.id) }) as ParaArrumar & { texto: string; titulo: string | null; quem: string | null; leituras: any }));
 }
 
+const COMO = ['viu', 'confirmou', 'ouviu', 'nao_se_sabe', 'suspeita_falso'];
 const SEM_ROTULO = 'Não rotule nada como verdadeiro, falso, mito, boato, lenda, desmentido ou comprovado por conta própria: descreva quem disse ou mostrou o quê. Escreva em português com acentuação correta.';
 const LEITURAS = { type: 'array', items: { type: 'object', required: ['titulo', 'texto'], properties: { titulo: { type: 'string' }, texto: { type: 'string' } } } };
 const REGRA_DEDUCAO = 'Uma dedução é o que os pontos, juntos, permitem afirmar, usando só o que está neles: nada de fora. Cada leitura tem titulo (2 a 5 palavras) e texto (1 ou 2 frases em português). Dê DUAS leituras somente quando os mesmos pontos admitirem interpretações realmente diferentes; senão, uma. Não separe a favor de contra. ' + SEM_ROTULO;

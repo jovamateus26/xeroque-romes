@@ -38,6 +38,7 @@ export async function listarModelos(p: P): Promise<Lista> {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     let ids: string[] = p.tipo === 'ollama' ? (j.models ?? []).map((m: any) => m.name) : (j.data ?? []).map((m: any) => String(m.id).replace(/^models\//, ''));
+    if (/integrate\.api\.nvidia\.com/.test(base)) ids = ids.filter((id) => !/embed|guard|retriever|rerank|parse|ocr|safety|reward/.test(id));
     if (p.tipo !== 'gemini') return { modelos: ids.sort().map((id) => ({ id, rotulo: id })), origem: 'api', sugeridos };
     // Só modelos de texto; os gratuitos conhecidos vêm primeiro.
     ids = ids.filter((id) => /^(gemini|gemma)/.test(id) && !/tts|image|audio|live|embed|transcribe|robotics|omni|translate|computer-use/.test(id));

@@ -1,4 +1,5 @@
 import { balanco } from '../../../lib/linhas';
+import { lerFicha } from '../../../lib/ficha';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
 import { iniciarCaso, tarefasDoMaterial, refazer, aprofundar, ligarLivre, pararAprofundamento, pedirConclusao, pontosDoCaso, ligarPontos, soltarPontos, refazerDeducao, pedirSugestoes, limparDeducoes, pedirAgrupamento, promover, revelar } from '../../../lib/pipeline';
@@ -110,10 +111,19 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
          limitado(f.get('max_paginas'), 1, 30, 10), limitado(f.get('max_rodadas'), 0, 4, 2)]);
       try { await guardarMaterial(novo!.id, f); }
       catch (e) { await q('delete from casos where id=$1', [novo!.id]); throw e; }
+      const ficha = lerFicha(Object.fromEntries(f));
+      if (ficha) await q('update casos set ficha=$2 where id=$1', [novo!.id, JSON.stringify(ficha)]);
       if (f.get('iniciar') === 'sim') await iniciarCaso(novo!.id);
       return { id: novo!.id };
     }
     if (c === 'acao' && m === 'POST') { await acaoCaso(id, (await corpo(req)).acao); return { ok: true }; }
+    if (c === 'ficha' && m === 'PUT') {
+      const ficha = lerFicha(await corpo(req));
+      const x = await um('update casos set ficha=$2, atualizado_em=now() where id=$1 returning id', [id, ficha && JSON.stringify(ficha)]);
+      if (!x) throw new Erro('caso não encontrado', 404);
+      await decidiu({ casoId: id, quem: 'voce', acao: 'preencher a ficha do caso', saida: ficha });
+      return { ok: true };
+    }
     if (c === 'entendimento' && m === 'PUT') {
       if (!(await um('select 1 from casos where id=$1', [id]))) throw new Erro('caso não encontrado', 404);
       await refazer(id, await corpo(req));
@@ -178,8 +188,9 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         pontos,
         fios: await q('select * from fios where caso_id=$1', [id]),
         elos: await q('select de,para from elos where caso_id=$1', [id]),
-        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
+        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, t.como_sabe, t.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
+        contradicoes: await q('select k.* from contradicoes k join pontos p on p.id=k.ponto_id where p.caso_id=$1', [id]),
         combinacoes: await q('select * from combinacoes where caso_id=$1 order by id', [id]),
         ramos: await q('select id,ponto_id,etapa,repetidos from ramos where caso_id=$1 order by id', [id]),
         falharam: await q("select id,url,titulo,motivo,estado from fontes where caso_id=$1 and estado in ('falhou','pista') order by estado,id", [id]),
@@ -297,12 +308,14 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     if (d.revelar) await revelar(id);
     if (typeof d.promover === 'boolean') await promover(id, d.promover);
     if (d.refazer) { const p = await um("select caso_id from pontos where id=$1 and tipo='deducao'", [id]); if (p) { await refazerDeducao(p.caso_id, id); await reenfileirar(p.caso_id); } }
+    if ('ABCDEF'.split('').includes(d.nota_fonte)) await q('update pontos set nota_fonte=$2 where id=$1', [id, d.nota_fonte]);
+    if ([1, 2, 3, 4, 5, 6].includes(d.nota_conteudo)) await q('update pontos set nota_conteudo=$2 where id=$1', [id, d.nota_conteudo]);
     const x = await um(`update pontos set estado=coalesce($2,estado), ativo=coalesce($3,ativo), quem=case when $4 then $5 else quem end,
       quem_confirmado=coalesce($6,quem_confirmado) where id=$1 returning *`,
       [id, d.estado ?? null, typeof d.ativo === 'boolean' ? d.ativo : null, quem !== undefined, quem ?? null, typeof d.quem_confirmado === 'boolean' ? d.quem_confirmado : null]);
     if (!x) throw new Erro('ponto não encontrado', 404);
     if (d.estado === 'descartado' && x.tipo === 'deducao' && x.criado_por === 'voce') { await q('delete from pontos where id=$1', [id]); await limparDeducoes(x.caso_id); }
-    if (d.estado || quem !== undefined) await decidiu({ casoId: x.caso_id, quem: 'voce', acao: `revisar o ponto ${id}`, entrada: d });
+    if (d.estado || quem !== undefined || d.nota_fonte || d.nota_conteudo) await decidiu({ casoId: x.caso_id, quem: 'voce', acao: `revisar o ponto ${id}`, entrada: d });
     return x;
   }
 

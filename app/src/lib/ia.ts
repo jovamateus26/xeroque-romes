@@ -51,16 +51,28 @@ async function chamar(p: Provedor, modelo: string, o: Pedido, temperatura: numbe
     ? [{ type: 'text', text: o.usuario },
        { type: 'image_url', image_url: { url: `data:${o.mime ?? 'image/png'};base64,${o.imagem.toString('base64')}` } }]
     : o.usuario;
-  const r = await comEspera(() => fetch(`${base(p)}/chat/completions`, {
+  const pedir = (comFormato: boolean) => comEspera(() => fetch(`${base(p)}/chat/completions`, {
     method: 'POST', headers: cabecalhos(p), signal: sinal,
     body: JSON.stringify({
       model: modelo, temperature: temperatura,
-      response_format: { type: 'json_schema', json_schema: { name: 'resposta', schema: o.esquema } },
-      messages: [{ role: 'system', content: o.sistema }, { role: 'user', content: conteudo }],
+      // Nos genéricos o limite padrão pode ser curto e cortar o JSON no meio.
+      ...(p.tipo === 'openai' ? { max_tokens: Math.max((o.maxTokens ?? 400) * 2, 2048) } : {}),
+      ...(comFormato ? { response_format: { type: 'json_schema', json_schema: { name: 'resposta', schema: o.esquema } } } : {}),
+      messages: [{ role: 'system', content: comFormato ? o.sistema : `${o.sistema}\nResponda somente com um JSON que siga este esquema: ${JSON.stringify(o.esquema)}` },
+        { role: 'user', content: conteudo }],
     }),
   }), sinal);
+  let r = await pedir(true);
+  // Nem todo modelo aceita o formato com esquema: aí o esquema vai escrito no pedido.
+  if (p.tipo === 'openai' && (r.status === 400 || r.status === 422)) r = await pedir(false);
   if (!r.ok) throw erroHttp(p.nome, r.status, await r.text());
   return (await r.json()).choices[0].message.content;
+}
+
+/** Tira cercas, raciocínio e conversa em volta do JSON. */
+export function lerJson(texto: string) {
+  const t = String(texto).replace(/<think>[\s\S]*?<\/think>/g, '');
+  return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
 }
 
 function erroHttp(nome: string, status: number, corpo: string) {
@@ -93,7 +105,7 @@ export async function perguntar<T>(o: Pedido): Promise<T> {
     try {
       const texto = await chamar(provedor, modelo, o, temperatura);
       ultimo = texto;
-      const dados = JSON.parse(texto.replace(/^```(json)?|```$/g, '').trim());
+      const dados = lerJson(texto);
       await q('insert into cache_ia (hash,modelo,resposta) values ($1,$2,$3) on conflict do nothing',
         [hash, modelo, JSON.stringify(dados)]);
       await decidiu({ casoId: o.casoId, tarefaId: o.tarefaId, quem: 'ia', acao: o.acao, modelo: nomeModelo,

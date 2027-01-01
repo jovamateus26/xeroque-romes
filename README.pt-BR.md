@@ -16,6 +16,12 @@ Atalhos: Espaço (pistas), C (conclusão), M (material), T (tarefas), E (entendi
 
 Se o provedor de IA recusar (chave, cota, crédito ou modelo), o caso pausa e a tela mostra o motivo.
 
+## Checagem das notícias
+
+Cada informação mostra quantas fontes independentes a sustentam, como cada uma soube (com o trecho), contradições e uma sugestão de nota para o conteúdo (1 a 6). A nota da fonte (A a F) é sempre sua. A ficha do caso (tecla F) registra perfil, finalidade e escopo. No quadro, fio contínuo é confirmado (A1, A2, B1 ou B2) e tracejado não é. A base está em [ESTUDO-INVESTIGACAO.md](ESTUDO-INVESTIGACAO.md). Os sinais da IA só são gerados com modelo na nuvem, em buscas feitas a partir desta versão.
+
+NVIDIA: crie a chave em build.nvidia.com, salve em Configurações e escolha o modelo.
+
 ## Modelos
 
 **Gemini (recomendado):** em Configurações, informe só a chave e escolha o modelo. Uma primeira camada usa cerca de 6 a 7 chamadas; sugerir deduções, 1 (automático após a primeira camada); cada ligação, 1; aprofundar uma linha, 2; reescrever a conclusão, 1. Mover pontos não usa IA. No plano gratuito o Google usa o que é enviado.
