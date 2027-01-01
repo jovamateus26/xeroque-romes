@@ -96,7 +96,7 @@ function Ajuda({ id, verDesc, setVerDesc, recarregar }: any) {
   return (
     <>
       <ul>
-        <li>Nó grande é uma <b>linha</b> (assunto); nó pequeno é uma informação com fonte.</li>
+        <li>Post-it azul é uma <b>linha</b> (assunto); amarelo é uma informação com fonte. Polaroide é pessoa ou empresa.</li>
         <li>Cada ponto tem um fio só, para de onde nasceu. <b>+N</b> abre o ramo; <b>−</b> fecha. Fechado continua contando.</li>
         <li><b>Desligar</b> um ponto tira da conclusão ele e tudo o que nasceu dele.</li>
         <li>Arraste uma <b>informação sobre uma linha</b> para mudá-la de linha.</li>
@@ -104,7 +104,7 @@ function Ajuda({ id, verDesc, setVerDesc, recarregar }: any) {
         <li>Arraste para um lugar vazio para só mudar de posição. Arraste o fundo para andar; a roda aproxima.</li>
         <li>Clique num fio de dedução para desfazer a ligação. Clique num ponto para ver o cartão.</li>
         <li>No cartão: criar linha de investigação, aprofundar (só ali há busca nova), desligar.</li>
-        <li>Azul: linha ou informação. Branco: dedução sua. Lilás: dedução sugerida. Ouro: conclusão.</li>
+        <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Cartaz pardo: conclusão. A cor do fio indica o assunto.</li>
       </ul>
       <p><button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar o que está em “A classificar” (1 chamada)</button></p>
       <p><button onClick={() => fazer(() => api(`casos/${id}/sugerir`, 'POST'), recarregar)}>Sugerir deduções entre linhas (1 chamada)</button></p>

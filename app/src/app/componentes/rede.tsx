@@ -1,10 +1,9 @@
 'use client';
-/** Quadro de deduções: pistas, nós de dedução e a esfera da conclusão. Arraste um ponto até outro para ligar. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+/** Mural de investigação: post-its, polaroides e fios. Arraste um ponto até outro para ligar. */
+import { useEffect, useRef, useState } from 'react';
 import { api, fazer } from './base';
 import { CartaoPonto, montarPontos, nomeDe, type Ponto } from './pontos';
 import { Conclusao, estadoConclusao } from './conclusao';
-import { arte } from './arte';
 import { CartaoPessoa, urlFoto, type Pessoa } from './pessoa';
 import { aparece, chaveNome } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
@@ -12,22 +11,29 @@ import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 type XY = { x: number; y: number };
 const CONCLUSAO = 0;
 
-const COLUNA = 440;
+const COLUNA = 340;
+const CORES = ['#b3202a', '#1f5f99', '#2e7d4f', '#c77800', '#6b3fa0', '#0f7c80'];
 
-/** Quebra o nome em até três linhas curtas, para o rótulo caber embaixo do nó. */
-function quebrar(s: string) {
+/** Quebra o texto do papel em até quatro linhas. */
+function quebrar(s: string, largura: number) {
   const l: string[] = [];
   for (const w of s.split(/\s+/)) {
-    if (l.length && (l[l.length - 1] + ' ' + w).length <= 20) l[l.length - 1] += ' ' + w;
+    if (l.length && (l[l.length - 1] + ' ' + w).length <= largura) l[l.length - 1] += ' ' + w;
     else l.push(w);
   }
-  if (l.length > 3) { l.length = 3; l[2] += '…'; }
+  if (l.length > 4) { l.length = 4; l[3] += '…'; }
   return l;
 }
 
-const raio = (p?: Ponto) => (!p ? 96 : p.tipo === 'deducao' || p.e_linha ? 46 : 21);
-/** Quanto o ponto ocupa abaixo do centro, com o rótulo. */
-const pe = (p?: Ponto) => raio(p) + 22 + quebrar(p ? nomeDe(p) : 'Conclusão').length * 30;
+/** Tamanho do papel de um ponto; sem ponto, é o cartaz da conclusão. */
+function papel(p?: Ponto) {
+  const w = !p ? 270 : p.tipo === 'deducao' ? 250 : p.e_linha ? 230 : 200;
+  const partes = quebrar(p ? nomeDe(p) : 'Conclusão', p ? Math.floor(w / 11) : 20);
+  return { w, h: !p ? 130 : Math.max(p.e_linha || p.tipo === 'deducao' ? 100 : 72, 40 + partes.length * 23), partes };
+}
+const giro = (id: number) => ((id * 47) % 7) - 3;
+/** Onde o alfinete fica: é dele que os fios saem. */
+const pino = (c: XY, h: number): XY => ({ x: c.x, y: c.y - h / 2 + 10 });
 
 /** Níveis em colunas, da conclusão (direita) para a esquerda. O que você arrastou fica onde deixou. */
 function desenhar(pontos: Ponto[]) {
@@ -41,13 +47,13 @@ function desenhar(pontos: Ponto[]) {
   const por = (p: Ponto, nivel: number): number => {
     if (pos.has(p.id)) return pos.get(p.id)!.y;
     const meus = filhos(p.id), inicio = y;
-    const alto = !meus.length && !p.e_linha ? Math.max(58, quebrar(nomeDe(p)).length * 30 + 14) : raio(p) + pe(p) + 26;
+    const alto = papel(p).h + 26;
     let meio: number;
-    if (!meus.length) { meio = y + (p.e_linha ? raio(p) + 13 : alto / 2); y += alto; }
+    if (!meus.length) { meio = y + alto / 2; y += alto; }
     else {
       const ys = meus.map((f) => por(f, nivel + 1));
       meio = (ys[0] + ys[ys.length - 1]) / 2;
-      y = Math.max(y, meio + pe(p) + 26, inicio + alto);
+      y = Math.max(y, meio + alto / 2, inicio + alto);
     }
     pos.set(p.id, { x: -nivel * COLUNA, y: meio });
     return meio;
@@ -65,7 +71,7 @@ function desenhar(pontos: Ponto[]) {
     const ys = d.bases.map((b) => pos.get(b)?.y).filter((v) => v !== undefined) as number[];
     const centro = ys.length ? ys.reduce((s, v) => s + v, 0) / ys.length : 0, x = n * COLUNA;
     let livre = centro; // desce ou sobe até não encostar
-    for (let i = 0; i < 40 && [...pos.values()].some((o) => Math.abs(o.x - x) < 300 && Math.abs(o.y - livre) < 210); i++) livre = centro + (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2) * 110;
+    for (let i = 0; i < 40 && [...pos.values()].some((o) => Math.abs(o.x - x) < 300 && Math.abs(o.y - livre) < 150); i++) livre = centro + (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2) * 110;
     pos.set(d.id, { x, y: livre });
   }
   const xs = deds.map((d) => pos.get(d.id)!.x);
@@ -73,12 +79,8 @@ function desenhar(pontos: Ponto[]) {
   return pos;
 }
 
-/** O fio sai do nó, anda reto até passar o rótulo e só faz a curva no vão entre as colunas. */
-const fio = (a: XY, b: XY) => {
-  const s = b.x >= a.x ? 1 : -1, folga = Math.min(150, Math.abs(b.x - a.x) / 2.6);
-  const x0 = a.x + s * folga, x1 = b.x - s * folga, m = (x0 + x1) / 2;
-  return `M${a.x} ${a.y} L${x0} ${a.y} C${m} ${a.y} ${m} ${b.y} ${x1} ${b.y} L${b.x} ${b.y}`;
-};
+/** Fio de alfinete a alfinete, com uma leve barriga. */
+const fio = (a: XY, b: XY) => `M${a.x} ${a.y} Q${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + Math.min(26, Math.hypot(b.x - a.x, b.y - a.y) / 14)} ${b.x} ${b.y}`;
 
 export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean;
@@ -90,7 +92,6 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   const [arrasto, setArrasto] = useState<{ id: number; de: XY; para: XY; alvo: number | null } | null>(null);
   const [elo, setElo] = useState<{ de: number; para: number; x: number; y: number } | null>(null);
   const gesto = useRef<{ tipo: 'no' | 'fundo' | 'pessoa'; id: number; x: number; y: number; andou: boolean } | null>(null);
-  const imagens = useMemo(arte, []);
   const [verPessoas, setVerPessoas] = useState(true);
   const [pessoaSel, setPessoaSel] = useState<number | null>(null);
 
@@ -112,16 +113,17 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
       for (let i = 0; a && !porId.has(a.id) && i < 20; i++) a = a.sob === null ? undefined : porIdTodos.get(a.sob);
       if (a && porId.has(a.id)) visiveis.add(a.id);
     }
-    return { ...x, dela, visiveis: [...visiveis], principal: x.apelidos.includes(principal), r: x.apelidos.includes(principal) ? 84 : 52 };
+    const grande = x.apelidos.includes(principal), w = grande ? 180 : 130;
+    return { ...x, dela, visiveis: [...visiveis], principal: grande, w, h: w + 30 };
   }).filter((x) => x.principal || x.dela.length);
   const esquerda = Math.min(0, ...[...pos.values()].map((p) => p.x)) - COLUNA;
   const altura = (x: (typeof gente)[number]) => (x.visiveis.length ? x.visiveis.reduce((s, i) => s + pos.get(i)!.y, 0) / x.visiveis.length : 0);
   const lugar = new Map<number, XY>();
   let chao = -Infinity;
   for (const x of [...gente].sort((a, b) => altura(a) - altura(b))) {
-    const y = Math.max(altura(x), chao + x.r);
+    const y = Math.max(altura(x), chao + x.h / 2);
     lugar.set(x.id, x.pos ?? { x: esquerda, y });
-    chao = y + x.r + 70;
+    chao = y + x.h / 2 + 30;
   }
   if (arrasto && arrasto.id < 0) lugar.set(-arrasto.id, arrasto.para);
   const { b, titulo, texto } = estadoConclusao(dados);
@@ -148,14 +150,11 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
     return () => { o.disconnect(); el.removeEventListener('wheel', roda); };
   }, []);
 
-  // Enquadra o desenho inteiro, contando os rótulos e o espaço do título e dos atalhos.
-  const comFilho = new Set(pontos.filter((p) => p.tipo !== 'deducao' && p.sob !== null).map((p) => p.sob));
-  /** Folha pequena leva o nome ao lado (nenhum fio chega nela pela esquerda); o resto, embaixo. */
-  const aoLado = (p: Ponto) => p.tipo !== 'deducao' && !p.e_linha && !comFilho.has(p.id);
+  // Enquadra o desenho inteiro, contando o espaço do título e dos atalhos.
   const enquadrar = () => {
-    const l = [...pos].map(([i, p]) => { const q = porId.get(i); const lado = q && aoLado(q);
-      return { x0: p.x - (lado ? 320 : Math.max(140, raio(q))), x1: p.x + Math.max(lado ? 30 : 140, raio(q)), y0: p.y - raio(q) - 20, y1: p.y + (lado ? 40 : pe(q)) }; })
-      .concat(gente.map((x) => { const p = lugar.get(x.id)!; return { x0: p.x - 160, x1: p.x + 160, y0: p.y - x.r - 20, y1: p.y + x.r + 60 }; }));
+    const caixaDe = (c: XY, w: number, h: number) => ({ x0: c.x - w / 2 - 16, x1: c.x + w / 2 + 16, y0: c.y - h / 2 - 16, y1: c.y + h / 2 + 16 });
+    const l = [...pos].map(([i, p]) => { const t = papel(porId.get(i)); return caixaDe(p, t.w, t.h); })
+      .concat(gente.map((x) => caixaDe(lugar.get(x.id)!, x.w, x.h)));
     const x0 = Math.min(...l.map((c) => c.x0)), x1 = Math.max(...l.map((c) => c.x1)), y0 = Math.min(...l.map((c) => c.y0)), y1 = Math.max(...l.map((c) => c.y1));
     const topo = 112, pe_ = 34, z = Math.min(1.15, (tam.w - 40) / (x1 - x0), (tam.h - topo - pe_) / (y1 - y0));
     setVista({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - (topo - pe_) / 2 / z, z });
@@ -190,7 +189,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
     }
     const m = mundo(e);
     if (g.tipo === 'pessoa') return setArrasto((a) => ({ id: -g.id, de: a?.de ?? lugar.get(g.id)!, para: m, alvo: null }));
-    const perto = pontos.find((p) => p.id !== g.id && Math.hypot(pos.get(p.id)!.x - m.x, pos.get(p.id)!.y - m.y) < raio(p) + 22);
+    const perto = pontos.find((p) => p.id !== g.id && Math.abs(pos.get(p.id)!.x - m.x) < papel(p).w / 2 && Math.abs(pos.get(p.id)!.y - m.y) < papel(p).h / 2);
     setArrasto((a) => ({ id: g.id, de: a?.de ?? pos.get(g.id)!, para: m, alvo: perto?.id ?? null }));
   };
   const soltar = () => {
@@ -231,88 +230,97 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
     ...pontos.filter((p) => p.tipo !== 'deducao' && p.sob !== null && porId.has(p.sob)).map((p) => ({ de: p.id, para: p.sob!, tipo: 'dentro', acesa: conta.has(p.id) })),
   ];
 
+  const raizes = todos.filter((p) => p.tipo !== 'deducao' && p.sob === null).map((p) => p.id).sort((a, b) => a - b);
+  const cor = (i: number) => {
+    let a = porIdTodos.get(i);
+    for (let n = 0; a && a.sob !== null && n < 20; n++) a = porIdTodos.get(a.sob);
+    const k = a ? raizes.indexOf(a.id) : -1;
+    return k < 0 ? '#f3efe2' : CORES[k % CORES.length];
+  };
+  const alfinete = (i: number) => pino(pos.get(i)!, papel(porId.get(i)).h);
+  const alfinetePessoa = (x: (typeof gente)[number]) => pino(lugar.get(x.id)!, x.h);
+
   return (
-    <div ref={caixa} className="tabuleiro" style={imagens ? { backgroundImage: `url(${imagens.fundo})` } : undefined}
+    <div ref={caixa} className="tabuleiro"
       onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.flutua')) apertar(e, 'fundo'); }} onPointerMove={mover} onPointerUp={soltar}>
       <svg width={tam.w} height={tam.h} viewBox={`${v.x - tam.w / 2 / v.z} ${v.y - tam.h / 2 / v.z} ${(tam.w || 1) / v.z} ${(tam.h || 1) / v.z}`}>
-        <defs>
-          <clipPath id="meiaE" clipPathUnits="objectBoundingBox"><path d="M0 0 H.57 L.43 1 H0 Z" /></clipPath>
-          <clipPath id="redondo" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5" /></clipPath>
-          <clipPath id="meiaD" clipPathUnits="objectBoundingBox"><path d="M.57 0 H1 V1 H.43 Z" /></clipPath>
-        </defs>
-        {linhas.map((l, i) => {
-          const d = fio(pos.get(l.de)!, pos.get(l.para)!);
-          return (
-            <g key={`${l.de}-${l.para}`} className={`linha-fio ${l.tipo}${l.acesa ? '' : ' apagada'}`}>
-              <path d={d} className="corpo" />
-              {l.acesa && <path d={d} className="pulso" pathLength={100} style={{ animationDelay: `-${(i * 0.7) % 5}s` }} />}
-              {l.tipo.startsWith('elo') && <path d={d} className="pega" onPointerDown={(e) => { e.stopPropagation(); const r = caixa.current!.getBoundingClientRect(); setElo({ de: l.de, para: l.para, x: e.clientX - r.left, y: e.clientY - r.top }); }} />}
-            </g>
-          );
-        })}
-        {gente.flatMap((x) => x.visiveis.map((i) => <path key={`p${x.id}-${i}`} d={fio(lugar.get(x.id)!, pos.get(i)!)} className={`fio-pessoa${pessoaSel === x.id ? ' aceso' : ''}`} />))}
-        {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
-        {imagens && pontos.map((p) => {
-          const a = pos.get(p.id)!, r = raio(p), ded = p.tipo === 'deducao', grande = ded || p.e_linha, lado = (r * 200) / 60;
+        {pontos.map((p) => {
+          const a = pos.get(p.id)!, { w, h, partes } = papel(p), ded = p.tipo === 'deducao';
+          const tipo = ded ? (p.estado !== 'confirmado' ? 'lilas' : 'ficha') : p.e_linha ? 'assunto' : 'nota';
           const duas = (p.leituras?.length ?? 0) > 1;
-          const cor = ded ? (p.estado !== 'confirmado' ? 'lilas' : 'branco') : 'azul';
-          const banco = grande ? imagens.no : imagens.pista;
-          const img = (c: 'azul' | 'branco' | 'lilas', corte?: string) => <image href={banco[c]} x={-lado / 2} y={-lado / 2} width={lado} height={lado} clipPath={corte} />;
           const vale = conta.has(p.id);
-          const partes = quebrar(nomeDe(p)), lados = aoLado(p);
           const escondidos = ded ? 0 : p.guardados;
-          const rotulo = <text x={lados ? -r - 10 : 0} y={lados ? 8 - (partes.length - 1) * 14 : r + 30} textAnchor={lados ? 'end' : 'middle'}>
-            {partes.map((t, i) => <tspan key={i} x={lados ? -r - 10 : 0} dy={i ? 28 : 0}>{t}</tspan>)}</text>;
           return (
             <g key={p.id} transform={`translate(${a.x} ${a.y})`} onPointerDown={(e) => apertar(e, 'no', p.id)}
-              className={`no ${p.estado}${vale ? '' : ' desligado'}${sel === p.id ? ' aceso' : ''}${arrasto?.alvo === p.id ? ' alvo' : ''}${ded && !p.texto ? ' pensando' : ''}`}>
-              <circle r={r + 14} className="alcance" />
+              className={`no ${tipo} ${p.estado}${vale ? '' : ' desligado'}${sel === p.id ? ' aceso' : ''}${arrasto?.alvo === p.id ? ' alvo' : ''}${ded && !p.texto ? ' pensando' : ''}`}>
               <g className="corpo-no">
-                {duas ? <>{img(p.leitura ? 'lilas' : cor, 'url(#meiaE)')}{img(p.leitura ? cor : 'lilas', 'url(#meiaD)')}</> : img(cor)}
-                {!grande && p.estado === 'confirmado' && <circle r={5} className="nucleo" />}
+                <g transform={`rotate(${giro(p.id)} 0 ${10 - h / 2})`}>
+                  <rect x={-w / 2} y={-h / 2} width={w} height={h} className="folha" />
+                  {duas && <rect x={p.leitura ? -w / 2 : 0} y={-h / 2} width={w / 2} height={h} className="meia" />}
+                  <text textAnchor="middle" y={16 - ((partes.length - 1) * 23) / 2}>
+                    {partes.map((t, i) => <tspan key={i} x={0} dy={i ? 23 : 0}>{t}</tspan>)}</text>
+                </g>
               </g>
-              {rotulo}
               {!ded && (escondidos > 0 || (p.aberto && p.abriveis > 0)) && (
-                <g className="selo" transform={`translate(${r + 4} ${-r - 2})`} onPointerDown={(e) => { e.stopPropagation(); fazer(() => api(`pontos/${p.id}`, 'PATCH', { aberto: !p.aberto }), recarregar); }}>
+                <g className="selo" transform={`translate(${w / 2 - 6} ${h / 2 - 2})`} onPointerDown={(e) => { e.stopPropagation(); fazer(() => api(`pontos/${p.id}`, 'PATCH', { aberto: !p.aberto }), recarregar); }}>
                   <title>{p.aberto ? 'Fechar o ramo' : `${escondidos} escondido(s): abrir`}</title>
-                  <rect x={-20} y={-13} width={40} height={26} rx={13} />
+                  <rect x={-22} y={-13} width={44} height={26} rx={13} />
                   <text y={6} textAnchor="middle">{p.aberto ? '−' : `+${escondidos}`}</text>
                 </g>)}
             </g>
           );
         })}
         {gente.map((x) => {
-          const a = lugar.get(x.id)!;
+          const a = lugar.get(x.id)!, foto = x.w - 16;
           return (
             <g key={`p${x.id}`} transform={`translate(${a.x} ${a.y})`} className={`pessoa${pessoaSel === x.id ? ' aceso' : ''}`} onPointerDown={(e) => apertar(e, 'pessoa', x.id)}>
-              <circle r={x.r} className="moldura" />
-              {x.foto ? <image href={urlFoto(x)} x={5 - x.r} y={5 - x.r} width={2 * x.r - 10} height={2 * x.r - 10} preserveAspectRatio="xMidYMid slice" clipPath="url(#redondo)" />
-                : <text y={11} textAnchor="middle" className="grande">{x.nome.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</text>}
-              <text y={x.r + 30} textAnchor="middle">{quebrar(x.nome)[0]}</text>
+              <g transform={`rotate(${giro(x.id + 3)} 0 ${10 - x.h / 2})`}>
+                <rect x={-x.w / 2} y={-x.h / 2} width={x.w} height={x.h} className="folha" />
+                <rect x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} className="sem-foto" />
+                {x.foto ? <image href={urlFoto(x)} x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} preserveAspectRatio="xMidYMid slice" />
+                  : <text y={20 - x.h / 2 + foto / 2} textAnchor="middle" className="iniciais">{x.nome.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</text>}
+                <text y={x.h / 2 - 11} textAnchor="middle" className="nome">{quebrar(x.nome, Math.floor(x.w / 10))[0]}</text>
+              </g>
             </g>
           );
         })}
-        {imagens && pontos.length > 0 && (() => {
-          const a = pos.get(CONCLUSAO)!, lado = (raio() * 200) / 60;
+        {pontos.length > 0 && (() => {
+          const a = pos.get(CONCLUSAO)!, { w, h } = papel();
           return (
             <g transform={`translate(${a.x} ${a.y})`} className={`no conclusao${b.ativos.length ? '' : ' desligado'}${texto ? '' : ' antiga'}${sel === CONCLUSAO ? ' aceso' : ''}`}
               onPointerDown={(e) => apertar(e, 'no', CONCLUSAO)}>
-              <circle r={raio()} className="alcance" />
-              <g className="corpo-no"><image href={imagens.no.ouro} x={-lado / 2} y={-lado / 2} width={lado} height={lado} /></g>
-              <text y={raio() + 40} textAnchor="middle" className="grande">{titulo}</text>
+              <g className="corpo-no">
+                <rect x={-w / 2} y={-h / 2} width={w} height={h} className="folha" />
+                <text y={-8} textAnchor="middle" className="carimbo">CONCLUSÃO</text>
+                {titulo !== 'Conclusão' && <text y={30} textAnchor="middle">{quebrar(titulo, 24)[0]}</text>}
+              </g>
             </g>
           );
         })()}
+        {gente.flatMap((x) => x.visiveis.map((i) => <path key={`p${x.id}-${i}`} d={fio(alfinetePessoa(x), alfinete(i))} className={`fio-pessoa${pessoaSel === x.id ? ' aceso' : ''}`} />))}
+        {linhas.map((l) => {
+          const d = fio(alfinete(l.de), alfinete(l.para));
+          return (
+            <g key={`${l.de}-${l.para}`} className={`linha-fio ${l.tipo}${l.acesa ? '' : ' apagada'}`}>
+              <path d={d} className="corpo" stroke={l.tipo.includes('sugerida') ? '#8e5fd0' : cor(l.de)} />
+              {l.tipo.startsWith('elo') && <path d={d} className="pega" onPointerDown={(e) => { e.stopPropagation(); const r = caixa.current!.getBoundingClientRect(); setElo({ de: l.de, para: l.para, x: e.clientX - r.left, y: e.clientY - r.top }); }} />}
+            </g>
+          );
+        })}
+        {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
+        {[...pontos.map((p) => ({ k: `${p.id}`, c: alfinete(p.id), cor: cor(p.id) })), ...gente.map((x) => ({ k: `p${x.id}`, c: alfinetePessoa(x), cor: CORES[0] })),
+          ...(pontos.length ? [{ k: 'c', c: alfinete(CONCLUSAO), cor: CORES[3] }] : [])].map((x) => (
+          <g key={x.k} className="alfinete" transform={`translate(${x.c.x} ${x.c.y})`}><circle r={7} fill={x.cor} /><circle cx={-2} cy={-2} r={2} /></g>))}
       </svg>
-      {escolhido && !arrasto && <div className="flutua" style={lugarCartao(pos.get(escolhido.id)!, raio(escolhido))}>
+      {escolhido && !arrasto && <div className="flutua" style={lugarCartao(pos.get(escolhido.id)!, papel(escolhido).w / 2)}>
         <CartaoPonto key={escolhido.id} p={escolhido} todos={todos} busca={dados.ramos.filter((r: any) => r.ponto_id === escolhido.id).at(-1)} recarregar={recarregar} escolher={setSel} fechar={() => setSel(null)} />
       </div>}
-      {sel === CONCLUSAO && <div className="flutua" style={lugarCartao(pos.get(CONCLUSAO)!, raio(), 600)}>
+      {sel === CONCLUSAO && <div className="flutua" style={lugarCartao(pos.get(CONCLUSAO)!, papel().w / 2, 600)}>
         <Conclusao id={id} dados={dados} recarregar={recarregar} escolher={setSel} fechar={() => setSel(null)} />
       </div>}
       {(() => {
         const x = gente.find((g) => g.id === pessoaSel);
-        return x && !arrasto && <div className="flutua" style={lugarCartao(lugar.get(x.id)!, x.r, 520)}>
+        return x && !arrasto && <div className="flutua" style={lugarCartao(lugar.get(x.id)!, x.w / 2, 520)}>
           <CartaoPessoa key={x.id} p={x} outras={(dados.pessoas as Pessoa[]).filter((o) => o.id !== x.id)} pontos={x.dela} recarregar={recarregar}
             escolher={(i) => { setPessoaSel(null); setSel(i); }} fechar={() => setPessoaSel(null)} />
         </div>;
