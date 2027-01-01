@@ -44,13 +44,15 @@ export function checar(apoios: Apoio[], contradito: boolean) {
   return { fontes, como, primeira: datas[0] ?? null, autores, alertas, sugestao };
 }
 
-type Notado = { id: number; tipo: string; bases: number[]; nota_fonte?: string | null; nota_conteudo?: number | null; linhaDe?: number | null };
+type Notado = { id: number; tipo: string; bases: number[]; nota_fonte?: string | null; nota_conteudo?: number | null; linhaDe?: number | null; sob?: number | null; e_linha?: boolean };
 
 /** Confirmado = A1, A2, B1 ou B2 (manual da UNODC). Assunto e dedução: só se tudo o que os sustenta for. `conta` são os pontos ligados. */
 export function confirmado(id: number, todos: Notado[], conta: Set<number>, vistos = new Set<number>()): boolean {
   const p = todos.find((x) => x.id === id);
   if (!p || vistos.has(id)) return false;
-  const apoio = p.tipo === 'deducao' ? p.bases : p.tipo === 'linha' ? todos.filter((x) => x.linhaDe === id && x.id !== id && conta.has(x.id)).map((x) => x.id) : null;
+  const apoio = p.tipo === 'deducao' ? p.bases : p.tipo === 'linha' ? todos.filter((x) => x.id !== id && conta.has(x.id)
+    // o que é da linha, mais as linhas logo abaixo dela
+    && (x.linhaDe === id || (x.e_linha && todos.find((y) => y.id === x.sob)?.linhaDe === id))).map((x) => x.id) : null;
   if (!apoio) return /^[AB]$/.test(p.nota_fonte ?? '') && (p.nota_conteudo === 1 || p.nota_conteudo === 2);
   const abaixo = new Set(vistos).add(id);
   return apoio.length > 0 && apoio.every((x) => confirmado(x, todos, conta, abaixo));

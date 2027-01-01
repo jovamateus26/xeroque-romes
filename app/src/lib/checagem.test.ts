@@ -35,6 +35,10 @@ test('linha contínua só com A1, A2, B1 ou B2', () => {
   assert.equal(confirmado(3, todos, new Set([1, 2])), false);
   assert.equal(confirmado(3, todos, new Set([1])), true);
   assert.equal(confirmado(4, todos, new Set([1, 2])), false);
+  // sublinha sem confirmação derruba a linha de cima
+  const sub = p(5, 'F', 6, { e_linha: true, linhaDe: 5, sob: 1 });
+  assert.equal(confirmado(3, [...todos, sub], new Set([1, 5])), false);
+  assert.equal(confirmado(3, [...todos, { ...sub, nota_fonte: 'A', nota_conteudo: 1 }], new Set([1, 5])), true);
 });
 
 test('ficha só aceita o conhecido', () => {

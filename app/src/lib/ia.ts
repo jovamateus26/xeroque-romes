@@ -51,12 +51,12 @@ async function chamar(p: Provedor, modelo: string, o: Pedido, temperatura: numbe
     ? [{ type: 'text', text: o.usuario },
        { type: 'image_url', image_url: { url: `data:${o.mime ?? 'image/png'};base64,${o.imagem.toString('base64')}` } }]
     : o.usuario;
-  const pedir = (comFormato: boolean) => comEspera(p.id, () => fetch(`${base(p)}/chat/completions`, {
+  const pedir = (comFormato: boolean, comTeto = true) => comEspera(p.id, () => fetch(`${base(p)}/chat/completions`, {
     method: 'POST', headers: cabecalhos(p), signal: sinal,
     body: JSON.stringify({
       model: modelo, temperature: temperatura,
       // Nos genéricos o limite padrão pode ser curto e cortar o JSON no meio.
-      ...(p.tipo === 'openai' ? { max_tokens: Math.max((o.maxTokens ?? 400) * 2, 2048) } : {}),
+      ...(p.tipo === 'openai' && comTeto ? { max_tokens: Math.max((o.maxTokens ?? 400) * 2, 2048) } : {}),
       ...(comFormato ? { response_format: { type: 'json_schema', json_schema: { name: 'resposta', schema: o.esquema } } } : {}),
       messages: [{ role: 'system', content: comFormato ? o.sistema : `${o.sistema}\nResponda somente com um JSON que siga este esquema: ${JSON.stringify(o.esquema)}` },
         { role: 'user', content: conteudo }],
@@ -65,6 +65,8 @@ async function chamar(p: Provedor, modelo: string, o: Pedido, temperatura: numbe
   let r = await pedir(true);
   // Nem todo modelo aceita o formato com esquema: aí o esquema vai escrito no pedido.
   if (p.tipo === 'openai' && (r.status === 400 || r.status === 422)) r = await pedir(false);
+  // Alguns recusam o teto pedido: vai sem ele, no limite do próprio modelo.
+  if (p.tipo === 'openai' && (r.status === 400 || r.status === 422)) r = await pedir(false, false);
   if (!r.ok) throw erroHttp(p.nome, r.status, await r.text());
   return (await r.json()).choices[0].message.content;
 }
