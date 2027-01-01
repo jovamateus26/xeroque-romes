@@ -1,0 +1,82 @@
+# Xeróque Romes
+
+[English](README.md) · **Português**
+
+Investigador local: não dá "verdadeiro ou falso". Traça linhas, mostra o material que sustenta cada uma, e você conclui.
+
+## O ciclo
+
+1. **Entender:** pergunta, quem, onde, quando e os 2 ou 3 elementos centrais (com sinônimos e o idioma de origem).
+2. **Buscar e ler:** web, notícias, vídeos e redes. A IA escolhe o que abrir e busca a origem. Redes, vídeos e sites que bloqueiam ficam como pista.
+3. **Montar pontos:** o que tem relação com a pergunta vira uma pista, sem lado e sem rótulo de verdadeiro ou falso.
+4. **Quadro de deduções (tela cheia):** arraste um ponto até outro para ligar; nasce uma dedução que usa só os pontos ligados. O sistema também sugere deduções (lilás). Clique num ponto para ver o cartão; num fio, para desfazer; numa dedução meio azul, meio branca, de novo, para trocar de leitura.
+5. **Conclusão (esfera dourada):** muda com os pontos ligados ou desligados; o texto só é reescrito no botão.
+
+Atalhos: Espaço (pistas), C (conclusão), M (material), T (tarefas), E (entendimento), D (decisões), F1 (ajuda, agrupar e sugerir deduções), Esc (fechar ou sair).
+
+Se o provedor de IA recusar (chave, cota, crédito ou modelo), o caso pausa e a tela mostra o motivo.
+
+## Modelos
+
+**Gemini (recomendado):** em Configurações, informe só a chave e escolha o modelo. Uma primeira camada usa cerca de 6 a 7 chamadas; sugerir deduções, 1 (automático após a primeira camada); cada ligação, 1; aprofundar uma linha, 2; reescrever a conclusão, 1. Mover pontos não usa IA. No plano gratuito o Google usa o que é enviado.
+
+**Local (Ollama):** `granite4:350m` não serve; `qwen3.5:0.8b` é fraco; `qwen3.5:2b` funciona, mas é lento. O fluxo novo com modelo local não foi testado.
+
+## Subir
+
+```bash
+docker compose up -d --build
+```
+
+Abra http://127.0.0.1:3777. Precisa de Docker com Compose. Se o seu usuário não for o 1000 (`id -u`), crie um `.env` com `UID=` e `GID=`. Na primeira vez, o `ollama-init` baixa `granite4:350m` e `qwen3.5:0.8b` para `dados/modelos`.
+
+Parar (sem apagar nada): `docker compose down`. Os containers voltam sozinhos depois de reiniciar o computador, a menos que você os tenha parado.
+
+## Onde fica cada coisa
+
+| Caminho | O quê |
+|---|---|
+| `app/src/lib/pipeline.ts` | Passos da investigação e pedidos à IA |
+| `app/src/lib/entendimento.ts` | Entendimento do pedido (parte em código) |
+| `app/src/lib/linhas.ts` | Elementos centrais, balanço e origens independentes |
+| `app/src/app/componentes/rede.tsx` e `arte.ts` | Quadro de deduções (SVG e canvas próprios) |
+| `app/src/lib/peneira.ts` | Filtro de trechos e conferência de citações |
+| `app/src/lib/captura.ts` | Busca (SearXNG) e captura de páginas |
+| `app/src/lib/schema.sql` | Banco (PostgreSQL) |
+| `app/src/worker/` | Filas: 2 trabalhos de rede e 1 de IA por vez |
+| `app/src/app/` | Telas e API |
+| `dados/` | Banco e modelos (não apague) |
+
+O Redis guarda só a vez de cada tarefa. O estado fica no PostgreSQL, e o trabalhador reconstrói as filas ao iniciar.
+
+## Desenvolvimento
+
+```bash
+cd app && npm ci && npm test && npm run typecheck
+```
+
+## Limites conhecidos
+
+- Sem login: a porta só existe em `127.0.0.1`. Não exponha na rede.
+- A chave de provedor fica no banco sem criptografia; nunca é devolvida à tela.
+- Instagram, X, YouTube e afins não são abertos, então a publicação original costuma faltar: a tela avisa. Cole o texto em "Material coletado".
+- A IA às vezes junta ou separa demais, e uma dedução pode ir além dos pontos ligados: confira os trechos.
+- O quadro é feito para mouse; no celular não foi testado.
+- "Origem independente" é contada por site e por quem o texto diz repetir; cópia sem citar a fonte conta em dobro.
+- Os buscadores do SearXNG às vezes recusam (principalmente notícias em português).
+- O motor "google cse" do SearXNG usa a chave de um site de terceiros e pode parar de funcionar.
+
+## Linhas e informações
+
+- Cada ponto tem um pai só, o ponto de onde nasceu, e o quadro desenha só esse fio. Ao caso ligam apenas os assuntos criados pela IA e as deduções.
+- **Linha** (nó grande) é um assunto, ou uma informação que você promoveu. Promover muda só o papel; dá para voltar.
+- Depois da primeira camada, a IA agrupa as informações em assuntos numa chamada (com cache). O que não se encaixa vai para "A classificar".
+- Linhas, inclusive as promovidas, aparecem sempre; só as informações abrem e fecham. **+N** abre o ramo (N conta o que está escondido) e **−** fecha. Fechado continua contando. **Desligar** um ponto tira da conclusão ele e o ramo abaixo dele.
+- Arrastar informação sobre linha muda o pai; linha sobre linha, ou informação sobre informação, cria uma dedução, sem mudar o pai.
+- Sugestão antiga da IA que só junta pontos do mesmo assunto fica escondida e não conta.
+- "Aprofundar", no cartão, é a única ação que faz busca nova. Os achados ficam sob o nó aprofundado, o ramo abre ao terminar, e o que já existia em outro ponto não é duplicado (o cartão avisa).
+- Uma informação promovida vale como linha: os achados vão com ela, e voltam ao desfazer.
+
+## Licença
+
+[MIT](LICENSE)

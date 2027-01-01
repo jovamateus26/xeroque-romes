@@ -1,0 +1,17 @@
+# segredos e configuração local
+.env
+# banco e modelos (a pasta dos modelos vai vazia, para nascer com o dono certo)
+dados/*
+!dados/modelos/
+dados/modelos/*
+!dados/modelos/.gitkeep
+# material pessoal: capturas de terceiros, saídas de testes, rascunhos
+referencias/
+resultados/
+teste/
+VIABILIDADE.md
+# build
+node_modules/
+.next/
+*.tsbuildinfo
+*.log

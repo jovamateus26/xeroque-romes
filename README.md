@@ -1,0 +1,52 @@
+# Xeróque Romes
+
+**English** · [Português](README.pt-BR.md)
+
+A local, self-hosted investigation board with AI. It does not answer "true or false": it collects what is being said, shows the material behind each line of thought, and you draw the conclusion.
+
+The name is a Brazilian meme spelling of "Sherlock Holmes". The interface and the generated content are in Brazilian Portuguese.
+
+## How it works
+
+1. **Understand:** breaks your question into who, where, when and the central elements.
+2. **Search and read:** web, news, videos and social networks through SearXNG. Pages that block access are kept as leads.
+3. **Build points:** anything related to the question becomes a clue, with no side and no true/false label.
+4. **Deduction board:** drag one point onto another to get a deduction that uses only the connected points.
+5. **Conclusion:** changes as you switch points on and off.
+
+## Run
+
+Requires Docker with Compose.
+
+```bash
+docker compose up -d --build
+```
+
+Open http://127.0.0.1:3777. The first start downloads the images and two small Ollama models, several GB in total. If your user id is not 1000 (`id -u`), create a `.env` file with `UID=` and `GID=`.
+
+## AI providers
+
+- **Gemini (recommended):** add your API key in the settings screen. On the free tier, Google uses what you send.
+- **Local (Ollama):** `qwen3.5:2b` works but is slow; the smaller models are weak. The current workflow has not been tested with a local model.
+
+## Stack
+
+Next.js, React, TypeScript, PostgreSQL, Redis (BullMQ), Playwright, SearXNG, Ollama.
+
+## Development
+
+```bash
+cd app && npm ci && npm test && npm run typecheck
+```
+
+## Limits
+
+- **No login.** The port is bound to `127.0.0.1` only. Do not expose it to a network.
+- The provider API key is stored unencrypted in the database.
+- Instagram, X, YouTube and similar are not opened; paste the text yourself.
+- The AI can over-merge or over-reach: check the quoted passages.
+- Built for a mouse; not tested on phones.
+
+## License
+
+[MIT](LICENSE)

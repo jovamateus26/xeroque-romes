@@ -1,0 +1,303 @@
+import { balanco } from '../../../lib/linhas';
+import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
+import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
+import { iniciarCaso, tarefasDoMaterial, refazer, aprofundar, ligarLivre, pararAprofundamento, pedirConclusao, pontosDoCaso, ligarPontos, soltarPontos, refazerDeducao, pedirSugestoes, limparDeducoes, pedirAgrupamento, promover, revelar } from '../../../lib/pipeline';
+import { testar } from '../../../lib/ia';
+import { listarModelos, urlOllama, URL_GEMINI } from '../../../lib/catalogo';
+
+export const dynamic = 'force-dynamic';
+
+class Erro extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+const linhas = (v: unknown) => String(v ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
+const limitado = (v: unknown, min: number, max: number, padrao: number) =>
+  Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(max, Math.max(min, Math.trunc(Number(v)))) : padrao;
+
+async function guardarMaterial(casoId: number, f: FormData) {
+  let n = 0;
+  for (const url of linhas(f.get('links'))) {
+    let u: URL;
+    try { u = new URL(url); } catch { throw new Erro(`Link inválido: ${url}`); }
+    if (!['http:', 'https:'].includes(u.protocol)) throw new Erro(`Só links http(s): ${url}`);
+    await q("insert into material (caso_id,tipo,url,nome) values ($1,'link',$2,$2)", [casoId, u.href]); n++;
+  }
+  const texto = String(f.get('texto') ?? '').trim();
+  if (texto) { await q("insert into material (caso_id,tipo,nome,conteudo) values ($1,'texto','texto colado',$2)", [casoId, texto]); n++; }
+  for (const a of f.getAll('arquivos')) {
+    if (typeof a === 'string' || !a.size) continue;
+    if (a.size > 8_000_000) throw new Erro(`${a.name}: máximo de 8 MB por arquivo`);
+    const bytes = Buffer.from(await a.arrayBuffer());
+    const ehTexto = /\.(txt|md|csv)$/i.test(a.name);
+    const mime = ehTexto ? 'text/plain' : a.type;
+    if (!ehTexto && mime !== 'application/pdf' && !/^image\/(png|jpe?g|webp)$/.test(mime))
+      throw new Erro(`${a.name}: envie PDF, texto ou imagem (PNG, JPG, WEBP)`);
+    await q("insert into material (caso_id,tipo,nome,mime,conteudo,bytes) values ($1,'arquivo',$2,$3,$4,$5)",
+      [casoId, a.name, mime, ehTexto ? bytes.toString('utf8') : null, bytes]); n++;
+  }
+  return n;
+}
+
+async function corpo(req: Request): Promise<any> {
+  try { return await req.json(); } catch { throw new Erro('corpo inválido'); }
+}
+
+async function acaoCaso(id: number, acao: string) {
+  const c = await um('select * from casos where id=$1', [id]);
+  if (!c) throw new Erro('caso não encontrado', 404);
+  if (acao === 'iniciar' && c.estado === 'novo') await iniciarCaso(id);
+  else if (acao === 'pausar' && c.estado === 'rodando') await q("update casos set estado='pausado' where id=$1", [id]);
+  else if (acao === 'retomar' && ['pausado', 'cancelado'].includes(c.estado)) {
+    if (c.estado === 'cancelado') await q("update tarefas set estado='pendente', erro=null where caso_id=$1 and estado='cancelada'", [id]);
+    await q("update casos set estado='rodando', aviso=null where id=$1", [id]);
+    await reenfileirar(id);
+  } else if (acao === 'cancelar' && c.estado !== 'novo') {
+    await q("update casos set estado='cancelado', livre = livre || '{\"ligado\":false}' where id=$1", [id]);
+    await q("update ramos set etapa='fim' where caso_id=$1", [id]);
+    await q("update tarefas set estado='cancelada', terminada_em=now() where caso_id=$1 and estado in ('pendente','rodando','pausada')", [id]);
+  } else throw new Erro(`Não dá para ${acao} um caso ${c.estado}.`);
+  await decidiu({ casoId: id, quem: 'voce', acao: `${acao} o caso` });
+}
+
+async function acaoTarefa(id: number, acao: string) {
+  const sql: Record<string, [string, string]> = {
+    cancelar: ["estado='cancelada', terminada_em=now()", "('pendente','rodando','pausada')"],
+    pausar: ["estado='pausada'", "('pendente')"],
+    retomar: ["estado='pendente'", "('pausada')"],
+    repetir: ["estado='pendente', erro=null, resultado=null", "('falhou','cancelada','feita')"],
+  };
+  if (!sql[acao]) throw new Erro('ação desconhecida');
+  const t = await um(`update tarefas set ${sql[acao][0]} where id=$1 and estado in ${sql[acao][1]} returning *`, [id]);
+  if (!t) throw new Erro('A tarefa mudou de estado; atualize a tela.', 409);
+  await decidiu({ casoId: t.caso_id, tarefaId: id, quem: 'voce', acao: `${acao} a tarefa: ${t.descricao}` });
+  if (acao === 'repetir' || acao === 'retomar') {
+    // Caso já encerrado volta a rodar para executar a tarefa.
+    await q("update casos set estado='rodando' where id=$1 and estado in ('concluido','cancelado')", [t.caso_id]);
+    const c = await um('select estado from casos where id=$1', [t.caso_id]);
+    if (c?.estado === 'rodando' && !(await pausaGeral())) await enfileirar(t);
+  }
+}
+
+const semChave = `select id,nome,tipo,url,(chave is not null and chave<>'') as tem_chave from provedores`;
+
+async function rotear(req: Request, rota: string[]): Promise<unknown> {
+  const [a, b, c] = rota;
+  const id = Number(b);
+  if (b !== undefined && !['pausa', 'lote'].includes(b) && !Number.isInteger(id)) throw new Erro('rota inválida', 404);
+  const url = new URL(req.url);
+  const m = req.method;
+
+  if (a === 'status' && m === 'GET') {
+    const visto = await lerConfig('trabalhador_visto', 0);
+    const n = await um(`select count(*) filter (where estado='pendente')::int pendentes, count(*) filter (where estado='rodando')::int rodando,
+      count(*) filter (where estado='falhou')::int falhas from tarefas`);
+    return { trabalhador: Date.now() - visto < 30_000, pausado: await pausaGeral(), ...n };
+  }
+
+  if (a === 'casos') {
+    if (!b && m === 'GET')
+      return q(`select c.id,c.titulo,c.alegacao,c.estado,c.etapa,c.criado_em,
+        (select count(*)::int from tarefas t where t.caso_id=c.id and t.estado in ('pendente','rodando')) abertas,
+        (select count(*)::int from tarefas t where t.caso_id=c.id) tarefas,
+        (select count(*)::int from capturas x where x.caso_id=c.id) capturas,
+        (select count(*)::int from pontos x where x.caso_id=c.id and x.estado<>'descartado' and x.tipo not in ('deducao','linha')) pontos from casos c order by c.id desc`);
+    if (!b && m === 'POST') {
+      const f = await req.formData();
+      const titulo = String(f.get('titulo') ?? '').trim(), alegacao = String(f.get('alegacao') ?? '').trim();
+      if (!titulo || !alegacao) throw new Erro('Preencha o título e a afirmação a investigar.');
+      const novo = await um(`insert into casos (titulo,alegacao,consultas,termos,max_paginas,max_rodadas) values ($1,$2,$3,$4,$5,$6) returning id`,
+        [titulo.slice(0, 200), alegacao.slice(0, 2000), linhas(f.get('consultas')).slice(0, 8), linhas(f.get('termos')).slice(0, 30),
+         limitado(f.get('max_paginas'), 1, 30, 10), limitado(f.get('max_rodadas'), 0, 4, 2)]);
+      try { await guardarMaterial(novo!.id, f); }
+      catch (e) { await q('delete from casos where id=$1', [novo!.id]); throw e; }
+      if (f.get('iniciar') === 'sim') await iniciarCaso(novo!.id);
+      return { id: novo!.id };
+    }
+    if (c === 'acao' && m === 'POST') { await acaoCaso(id, (await corpo(req)).acao); return { ok: true }; }
+    if (c === 'entendimento' && m === 'PUT') {
+      if (!(await um('select 1 from casos where id=$1', [id]))) throw new Erro('caso não encontrado', 404);
+      await refazer(id, await corpo(req));
+      return { ok: true };
+    }
+    if (c === 'livre' && m === 'POST') {
+      const d = await corpo(req);
+      if (!(await um("select 1 from casos where id=$1 and estado<>'novo'", [id]))) throw new Erro('caso não encontrado', 404);
+      if (d.parar) await pararAprofundamento(id);
+      else await ligarLivre(id, limitado(d.camadas, 1, 4, 2), limitado(d.porCamada, 1, 6, 3));
+      await reenfileirar(id);
+      return { ok: true };
+    }
+    if (c === 'conclusao' && m === 'POST') { await pedirConclusao(id); return { ok: true }; }
+    if (c === 'ligar' && m === 'POST') { const d = await corpo(req); const no = await ligarPontos(id, Number(d.de), Number(d.para)); await reenfileirar(id); return { id: no }; }
+    if (c === 'soltar' && m === 'POST') { const d = await corpo(req); await soltarPontos(id, Number(d.de), Number(d.para)); await reenfileirar(id); return { ok: true }; }
+    if (c === 'posicoes' && m === 'POST') {
+      const lista = ((await corpo(req)).lista ?? []).filter((p: any) => Number.isInteger(p?.id) && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 500);
+      for (const p of lista) await q('update pontos set pos=$3 where id=$1 and caso_id=$2 and pos is null', [p.id, id, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })]);
+      return { ok: true };
+    }
+    if (c === 'agrupar' && m === 'POST') { await pedirAgrupamento(id); return { ok: true }; }
+    if (c === 'sugerir' && m === 'POST') { await pedirSugestoes(id); return { ok: true }; }
+    if (c === 'combinacoes' && m === 'POST') {
+      const nome = String((await corpo(req)).nome ?? '').trim().slice(0, 80);
+      if (!nome) throw new Erro('dê um nome à combinação');
+      const bal = balanco(await pontosDoCaso(id));
+      const caso = await um('select conclusao from casos where id=$1', [id]);
+      const ligados = (await q("select id from pontos where caso_id=$1 and ativo and estado<>'descartado' order by id", [id])).map((p) => p.id);
+      await q('insert into combinacoes (caso_id,nome,ativos,texto) values ($1,$2,$3,$4)', [id, nome, ligados, caso?.conclusao?.porCombinacao?.[bal.chave] ?? null]);
+      return { ok: true };
+    }
+    if (c === 'material' && m === 'POST') {
+      const caso = await um('select estado from casos where id=$1', [id]);
+      if (!caso) throw new Erro('caso não encontrado', 404);
+      const n = await guardarMaterial(id, await req.formData());
+      if (n && caso.estado !== 'novo') {
+        if (caso.estado === 'concluido') await q("update casos set estado='rodando', etapa='ler2' where id=$1", [id]);
+        await tarefasDoMaterial(id);
+      }
+      return { adicionados: n };
+    }
+    if (c === 'decisoes' && m === 'GET')
+      return q('select * from decisoes where caso_id=$1 order by id desc limit 300', [id]);
+    if (c === 'coletado' && m === 'GET')
+      return {
+        fontes: await q(`select f.*, x.id captura_id, x.url_final, x.capturado_em, x.hash, x.ferramenta, length(x.texto) caracteres
+          from fontes f left join lateral (select * from capturas where fonte_id=f.id order by id desc limit 1) x on true
+          where f.caso_id=$1 order by (x.id is null), (f.estado='nova'), x.id, f.posicao, f.id`, [id]),
+        trechos: await q('select * from trechos where caso_id=$1 order by captura_id, pontos desc', [id]),
+      };
+    if (b && !c && m === 'GET') {
+      const caso = await um('select * from casos where id=$1', [id]);
+      if (!caso) throw new Erro('caso não encontrado', 404);
+      return {
+        caso,
+        contagem: await q('select estado, count(*)::int n from tarefas where caso_id=$1 group by estado', [id]),
+        agora: await q("select id,descricao,fila,iniciada_em from tarefas where caso_id=$1 and estado='rodando' order by id", [id]),
+        material: await q('select id,tipo,nome,url,mime from material where caso_id=$1 order by id', [id]),
+        pontos: await q('select * from pontos where caso_id=$1 order by camada, id', [id]),
+        fios: await q('select * from fios where caso_id=$1', [id]),
+        elos: await q('select de,para from elos where caso_id=$1', [id]),
+        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
+          from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
+        combinacoes: await q('select * from combinacoes where caso_id=$1 order by id', [id]),
+        ramos: await q('select id,ponto_id,etapa,repetidos from ramos where caso_id=$1 order by id', [id]),
+        falharam: await q("select id,url,titulo,motivo,estado from fontes where caso_id=$1 and estado in ('falhou','pista') order by estado,id", [id]),
+      };
+    }
+  }
+
+  if (a === 'capturas' && b && m === 'GET') {
+    const x = await um(`select x.id,x.caso_id,x.url_final,x.capturado_em,x.hash,x.ferramenta,x.texto,f.titulo,f.autor,f.publicado_em
+      from capturas x join fontes f on f.id=x.fonte_id where x.id=$1`, [id]);
+    if (!x) throw new Erro('captura não encontrada', 404);
+    return x;
+  }
+
+  if (a === 'tarefas') {
+    if (!b && m === 'GET') {
+      const caso = Number(url.searchParams.get('caso')) || null;
+      return q(`select t.*, c.titulo caso, c.estado caso_estado from tarefas t join casos c on c.id=t.caso_id
+        where ($1::int is null or t.caso_id=$1)
+        order by case t.estado when 'rodando' then 0 when 'pendente' then 1 when 'pausada' then 2 else 3 end,
+          case when t.estado='pendente' then t.prioridade end, case when t.estado='pendente' then t.id end, t.terminada_em desc nulls last
+        limit 300`, [caso]);
+    }
+    if (c === 'acao' && m === 'POST') { await acaoTarefa(id, (await corpo(req)).acao); return { ok: true }; }
+  }
+
+  if (a === 'fila' && b === 'pausa' && m === 'POST') {
+    const pausar = !!(await corpo(req)).pausado;
+    await gravarConfig('pausado_geral', pausar);
+    if (!pausar) await reenfileirar();
+    await decidiu({ quem: 'voce', acao: pausar ? 'pausar todas as filas' : 'retomar todas as filas' });
+    return { ok: true };
+  }
+
+  if (a === 'pontos' && c === 'aprofundar' && m === 'POST') {
+    const novo = await aprofundar(id);
+    return { ok: true, ja: !novo };
+  }
+
+  if (a === 'combinacoes' && b) {
+    const x = await um('select * from combinacoes where id=$1', [id]);
+    if (!x) throw new Erro('combinação não encontrada', 404);
+    if (c === 'aplicar' && m === 'POST') { // Linha criada depois da combinação fica como está.
+      await q("update pontos set ativo = id = any($2) where caso_id=$1 and (tipo<>'linha' or id <= (select coalesce(max(i),0) from unnest($2::int[]) i))", [x.caso_id, x.ativos]); return { ok: true }; }
+    if (m === 'DELETE') { await q('delete from combinacoes where id=$1', [id]); return { ok: true }; }
+  }
+
+  if (a === 'pontos' && b && m === 'PATCH') {
+    const d = await corpo(req);
+    if (d.estado !== undefined && !['sugerido', 'confirmado', 'descartado'].includes(d.estado)) throw new Erro('estado inválido');
+    const quem = d.quem === undefined ? undefined : String(d.quem).trim().slice(0, 120) || null;
+    if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) await q('update pontos set pos=$2 where id=$1', [id, JSON.stringify({ x: Math.round(d.pos.x), y: Math.round(d.pos.y) })]);
+    if (Number.isInteger(d.leitura)) await q(`update pontos set leitura=$2::int, texto=leituras->($2::int)->>'texto', titulo=leituras->($2::int)->>'titulo' where id=$1 and leituras->($2::int) is not null`, [id, d.leitura]);
+    if (typeof d.aberto === 'boolean') await q('update pontos set aberto=$2 where id=$1', [id, d.aberto]);
+    if (d.revelar) await revelar(id);
+    if (typeof d.promover === 'boolean') await promover(id, d.promover);
+    if (d.refazer) { const p = await um("select caso_id from pontos where id=$1 and tipo='deducao'", [id]); if (p) { await refazerDeducao(p.caso_id, id); await reenfileirar(p.caso_id); } }
+    const x = await um(`update pontos set estado=coalesce($2,estado), ativo=coalesce($3,ativo), quem=case when $4 then $5 else quem end,
+      quem_confirmado=coalesce($6,quem_confirmado) where id=$1 returning *`,
+      [id, d.estado ?? null, typeof d.ativo === 'boolean' ? d.ativo : null, quem !== undefined, quem ?? null, typeof d.quem_confirmado === 'boolean' ? d.quem_confirmado : null]);
+    if (!x) throw new Erro('ponto não encontrado', 404);
+    if (d.estado === 'descartado' && x.tipo === 'deducao' && x.criado_por === 'voce') { await q('delete from pontos where id=$1', [id]); await limparDeducoes(x.caso_id); }
+    if (d.estado || quem !== undefined) await decidiu({ casoId: x.caso_id, quem: 'voce', acao: `revisar o ponto ${id}`, entrada: d });
+    return x;
+  }
+
+  // A chave nunca volta para o navegador.
+  if (a === 'config' && m === 'GET')
+    return {
+      provedores: await q(`${semChave} order by id`),
+      modelos: await q('select * from modelos_tarefa'),
+      lote: await lerConfig('trechos_por_chamada', 1),
+    };
+  if (a === 'config' && b === 'lote' && m === 'PUT') {
+    await gravarConfig('trechos_por_chamada', limitado((await corpo(req)).lote, 1, 6, 1));
+    return { ok: true };
+  }
+  if (a === 'modelos' && m === 'PUT') {
+    const d = await corpo(req);
+    if (!['entender', 'julgar', 'decidir', 'resumir', 'imagem'].includes(d.papel) || !String(d.modelo ?? '').trim()) throw new Erro('Escolha o modelo.');
+    const p = await um('select tipo,chave from provedores where id=$1', [Number(d.provedor_id)]);
+    if (!p) throw new Erro('provedor não encontrado', 404);
+    if (p.tipo === 'gemini' && !p.chave) throw new Erro('Salve a chave do Gemini antes de usá-lo numa tarefa.');
+    await q(`insert into modelos_tarefa (papel,provedor_id,modelo) values ($1,$2,$3)
+      on conflict (papel) do update set provedor_id=$2, modelo=$3`, [d.papel, Number(d.provedor_id), String(d.modelo).trim()]);
+    return { ok: true };
+  }
+  if (a === 'provedores') {
+    const atual = b ? await um('select * from provedores where id=$1', [id]) : undefined;
+    if (b && !atual) throw new Erro('provedor não encontrado', 404);
+    if (c === 'testar' && m === 'POST') return testar(atual, String((await corpo(req)).modelo ?? '').trim());
+    if (c === 'modelos' && m === 'GET') return listarModelos(atual);
+    if (m === 'DELETE') {
+      if (atual.tipo !== 'openai') throw new Erro('Só provedores genéricos podem ser removidos.');
+      await q('delete from provedores where id=$1', [id]);
+      return { ok: true };
+    }
+    const d = await corpo(req);
+    const tipo = atual?.tipo ?? d.tipo;
+    if (!['ollama', 'gemini', 'openai'].includes(tipo)) throw new Erro('tipo inválido');
+    const nome = String(d.nome ?? atual?.nome ?? '').trim();
+    // O endereço dos provedores conhecidos é decidido aqui; só o genérico aceita o que vier da tela.
+    const end = tipo === 'gemini' ? URL_GEMINI : tipo === 'ollama' ? (atual?.url ?? urlOllama()) : String(d.url ?? '').trim();
+    if (!nome || !/^https?:\/\/\S+$/.test(end)) throw new Erro('Informe o nome e a URL (http...).');
+    const chave = String(d.chave ?? '').trim() || null;
+    if (!b && m === 'POST') { await q('insert into provedores (nome,tipo,url,chave) values ($1,$2,$3,$4)', [nome, tipo, end, chave]); return { ok: true }; }
+    if (m === 'PUT') {
+      // Se a URL mudar e nenhuma chave nova vier, a antiga é apagada: ela não pode ir para outro servidor.
+      await q(`update provedores set nome=$2, chave=case when $5 then null else coalesce($4, case when url=$3 then chave end) end, url=$3 where id=$1`,
+        [id, nome, end, chave, d.apagar_chave === true]);
+      return { ok: true };
+    }
+  }
+  throw new Erro('rota não encontrada', 404);
+}
+
+async function tratar(req: Request, ctx: { params: Promise<{ rota: string[] }> }) {
+  try {
+    return Response.json(await rotear(req, (await ctx.params).rota));
+  } catch (e: any) {
+    if (!(e instanceof Erro)) console.error(e);
+    return Response.json({ erro: e instanceof Erro ? e.message : `Erro interno: ${e.message}` }, { status: e.status ?? 500 });
+  }
+}
+export { tratar as GET, tratar as POST, tratar as PUT, tratar as PATCH, tratar as DELETE };

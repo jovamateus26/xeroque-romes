@@ -1,0 +1,162 @@
+create table if not exists config (chave text primary key, valor jsonb not null);
+
+create table if not exists provedores (
+  id serial primary key, nome text not null, tipo text not null check (tipo in ('ollama','openai')),
+  url text not null, chave text, criado_em timestamptz not null default now()
+);
+create table if not exists modelos_tarefa (
+  papel text primary key check (papel in ('decidir','resumir','imagem')),
+  provedor_id int references provedores(id) on delete set null,
+  modelo text not null
+);
+
+create table if not exists casos (
+  id serial primary key, titulo text not null, alegacao text not null,
+  estado text not null default 'novo', etapa text not null default 'coleta', rodada int not null default 0,
+  consultas text[] not null default '{}', termos text[] not null default '{}',
+  max_paginas int not null default 10, max_rodadas int not null default 2,
+  criado_em timestamptz not null default now(), atualizado_em timestamptz not null default now()
+);
+create table if not exists material (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  tipo text not null check (tipo in ('link','texto','arquivo')), nome text, url text, mime text,
+  conteudo text, bytes bytea, criado_em timestamptz not null default now()
+);
+create table if not exists tarefas (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  tipo text not null, fila text not null check (fila in ('rede','ia')), descricao text not null,
+  entrada jsonb not null default '{}', estado text not null default 'pendente',
+  prioridade int not null default 10, tentativas int not null default 0, erro text, resultado text,
+  chave_unica text not null, origem_id int,
+  criada_em timestamptz not null default now(), iniciada_em timestamptz, terminada_em timestamptz,
+  unique (caso_id, chave_unica)
+);
+create index if not exists tarefas_estado on tarefas (estado, caso_id);
+
+create table if not exists fontes (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  url text not null, titulo text, origem text not null, consulta text, autor text, publicado_em text,
+  estado text not null default 'nova', motivo text, posicao int not null default 0, criado_em timestamptz not null default now(),
+  unique (caso_id, url)
+);
+create table if not exists capturas (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  fonte_id int not null references fontes(id) on delete cascade, url_final text not null,
+  capturado_em timestamptz not null default now(), hash text not null, ferramenta text not null,
+  texto text not null, original bytea, tarefa_id int
+);
+create table if not exists trechos (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  captura_id int not null references capturas(id) on delete cascade,
+  inicio int not null, texto text not null, pontos int not null, motivos text[] not null default '{}',
+  estado text not null default 'filtrado', relevante boolean, resumo text, posicao text
+);
+create table if not exists afirmacoes (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  trecho_id int not null references trechos(id) on delete cascade,
+  citacao text not null, conferencia text not null, posicao_texto int,
+  quem text, quem_como text, quem_confirmado boolean not null default false,
+  estado text not null default 'sugerida', criado_em timestamptz not null default now()
+);
+create table if not exists ligacoes (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  de_id int not null references afirmacoes(id) on delete cascade,
+  para_id int not null references afirmacoes(id) on delete cascade,
+  tipo text not null, motivo text, criado_por text not null default 'codigo',
+  estado text not null default 'sugerida', criado_em timestamptz not null default now(),
+  unique (de_id, para_id, tipo)
+);
+create table if not exists resumos (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  texto text not null, modelo text, criado_em timestamptz not null default now()
+);
+create table if not exists decisoes (
+  id serial primary key, caso_id int references casos(id) on delete cascade, tarefa_id int,
+  quem text not null check (quem in ('codigo','ia','voce')), acao text not null, motivo text,
+  modelo text, entrada jsonb, saida jsonb, ms int, do_cache boolean not null default false,
+  criado_em timestamptz not null default now()
+);
+create table if not exists cache_ia (
+  hash text primary key, modelo text not null, resposta jsonb not null,
+  criado_em timestamptz not null default now()
+);
+
+-- entendimento do pedido, julgamento das fontes e conclusão
+alter table casos add column if not exists entendimento jsonb;
+alter table casos add column if not exists conclusao jsonb;
+alter table casos add column if not exists versao int not null default 0;
+alter table fontes add column if not exists resumo_busca text;
+alter table fontes add column if not exists pontos int not null default 0;
+alter table trechos add column if not exists veredito text;
+alter table trechos add column if not exists veredito_ia text;
+alter table trechos add column if not exists veredito_de text;
+alter table trechos add column if not exists ia_entendeu text;
+alter table modelos_tarefa drop constraint if exists modelos_tarefa_papel_check;
+alter table modelos_tarefa add constraint modelos_tarefa_papel_check check (papel in ('entender','julgar','decidir','resumir','imagem'));
+
+-- Gemini como tipo próprio: endereço fixo no servidor, você só informa a chave.
+alter table provedores drop constraint if exists provedores_tipo_check;
+alter table provedores add constraint provedores_tipo_check check (tipo in ('ollama','gemini','openai'));
+insert into provedores (nome,tipo,url) select 'Gemini','gemini','https://generativelanguage.googleapis.com/v1beta/openai'
+  where not exists (select 1 from provedores where tipo='gemini');
+
+-- v3: elementos centrais, linhas (pontos e fios), ramos, avisos
+alter table casos add column if not exists aviso text;
+alter table casos add column if not exists origem jsonb;
+alter table casos add column if not exists livre jsonb not null default '{"ligado":false,"camadas":2,"porCamada":3}';
+alter table fontes add column if not exists categoria text;
+alter table fontes add column if not exists chave_url text;
+alter table fontes add column if not exists escolhida int;
+alter table fontes add column if not exists ramo_id int;
+alter table trechos add column if not exists usado boolean not null default false;
+alter table trechos add column if not exists repete text;
+alter table tarefas add column if not exists ramo_id int;
+create table if not exists pontos (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  camada int not null default 1, texto text not null, tipo text not null default 'informacao', sobre text not null default 'fato',
+  quem text, quem_confirmado boolean not null default false, citacao text,
+  estado text not null default 'sugerido' check (estado in ('sugerido','confirmado','descartado')),
+  ativo boolean not null default true, criado_por text not null default 'ia', criado_em timestamptz not null default now()
+);
+create table if not exists fios (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  de int not null references pontos(id) on delete cascade, para int references pontos(id) on delete cascade,
+  relacao text not null check (relacao in ('apoia','contraria'))
+);
+create unique index if not exists fios_unico on fios (de, coalesce(para,0), relacao);
+create table if not exists apoios (
+  ponto_id int not null references pontos(id) on delete cascade, trecho_id int not null references trechos(id) on delete cascade,
+  primary key (ponto_id, trecho_id)
+);
+create table if not exists ramos (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  ponto_id int not null references pontos(id) on delete cascade, etapa text not null default 'inicio', restantes int not null default 1,
+  criado_em timestamptz not null default now()
+);
+create table if not exists combinacoes (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade, nome text not null,
+  ativos int[] not null, texto text, criado_em timestamptz not null default now()
+);
+
+-- v4: sem lados; deduções que nascem das ligações
+alter table pontos add column if not exists titulo text;
+alter table pontos add column if not exists leituras jsonb;
+alter table pontos add column if not exists leitura int not null default 0;
+alter table pontos add column if not exists pos jsonb;
+-- v5: o quadro começa só com os pontos principais
+alter table pontos add column if not exists aberto boolean not null default false;
+alter table pontos add column if not exists mostrar boolean not null default false;
+-- v6: linhas (assuntos) com as informações dentro
+alter table pontos add column if not exists linha int references pontos(id) on delete set null;
+alter table pontos add column if not exists de_info int references pontos(id) on delete set null;
+alter table pontos add column if not exists e_linha boolean not null default false;
+-- o que o aprofundamento achou de novo em outro ponto (não se duplica, só se avisa)
+alter table ramos add column if not exists repetidos int[] not null default '{}';
+create table if not exists elos (
+  caso_id int not null references casos(id) on delete cascade,
+  de int not null references pontos(id) on delete cascade, para int not null references pontos(id) on delete cascade,
+  primary key (de, para)
+);
+alter table fios drop constraint if exists fios_relacao_check;
+delete from fios a using fios b where a.de=b.de and coalesce(a.para,0)=coalesce(b.para,0) and a.id>b.id;
+update fios set relacao='linha' where relacao<>'linha';

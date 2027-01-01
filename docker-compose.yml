@@ -1,0 +1,87 @@
+# Xeróque Romes. Subir: docker compose up -d --build   →   http://127.0.0.1:3777
+name: xeroque-romes
+
+x-app: &app
+  image: xeroque-romes-app:latest
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgres://xeroque:xeroque@postgres:5432/xeroque
+    REDIS_URL: redis://redis:6379
+    SEARXNG_URL: http://searxng:8080
+    OLLAMA_URL: http://ollama:11434
+  extra_hosts:
+    - "host.docker.internal:host-gateway" # para apontar a um Ollama fora do Docker
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  web:
+    <<: *app
+    build: ./app
+    ports:
+      - "127.0.0.1:${PORTA:-3777}:3000"
+    cpus: 1
+    mem_limit: 512m
+
+  worker:
+    <<: *app
+    command: ["npm", "run", "worker"]
+    init: true
+    cpus: 1.5
+    mem_limit: 1200m
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: xeroque, POSTGRES_PASSWORD: xeroque, POSTGRES_DB: xeroque }
+    volumes:
+      - ${PASTA_DADOS:-./dados}/postgres:/var/lib/postgresql/data
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U xeroque"], interval: 5s, retries: 20 }
+    cpus: 1
+    mem_limit: 512m
+
+  redis: # só a vez de cada tarefa; o estado de verdade fica no Postgres
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
+    cpus: 0.5
+    mem_limit: 128m
+
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    # chave nova a cada subida; nada depende dela entre reinícios
+    entrypoint: ["/bin/sh", "-c", "SEARXNG_SECRET=$$(head -c32 /dev/urandom | sha256sum | cut -c1-64) exec /usr/local/searxng/entrypoint.sh"]
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    cpus: 1
+    mem_limit: 384m
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+      OLLAMA_MODELS: /models
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_KEEP_ALIVE: 5m
+    volumes:
+      - ${PASTA_MODELOS:-./dados/modelos}:/models
+    healthcheck: { test: ["CMD", "ollama", "list"], interval: 10s, retries: 30 }
+    cpus: 3 # deixa núcleos livres para o computador não travar
+    mem_limit: 3500m
+    cpu_shares: 512
+
+  ollama-init: # baixa os modelos na primeira subida e encerra
+    image: ollama/ollama:latest
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - for m in granite4:350m qwen3.5:0.8b; do ollama show $$m >/dev/null 2>&1 || ollama pull $$m || exit 1; done
+    depends_on:
+      ollama: { condition: service_healthy }
+    mem_limit: 256m
