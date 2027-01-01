@@ -24,6 +24,12 @@ docker compose up -d --build
 
 Open http://127.0.0.1:3777. The first start downloads the images and two small Ollama models, several GB in total. If your user id is not 1000 (`id -u`), create a `.env` file with `UID=` and `GID=`.
 
+Development mode with auto reload (changes in `app/src` apply on save):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
 ## AI providers
 
 - **Gemini (recommended):** add your API key in the settings screen. On the free tier, Google uses what you send.
