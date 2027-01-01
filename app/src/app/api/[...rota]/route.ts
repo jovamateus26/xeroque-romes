@@ -2,7 +2,8 @@ import { balanco } from '../../../lib/linhas';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
 import { iniciarCaso, tarefasDoMaterial, refazer, aprofundar, ligarLivre, pararAprofundamento, pedirConclusao, pontosDoCaso, ligarPontos, soltarPontos, refazerDeducao, pedirSugestoes, limparDeducoes, pedirAgrupamento, promover, revelar } from '../../../lib/pipeline';
-import { pessoasDoCaso } from '../../../lib/pessoas-db';
+import { pessoasDoCaso, fichaDe, vincular, recusar } from '../../../lib/pessoas-db';
+import { pedirBusca } from '../../../lib/fotos';
 import { testar } from '../../../lib/ia';
 import { listarModelos, urlOllama, URL_GEMINI } from '../../../lib/catalogo';
 
@@ -170,7 +171,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       const pontos = await q('select * from pontos where caso_id=$1 order by camada, id', [id]);
       return {
         caso,
-        pessoas: await pessoasDoCaso(id, [...(caso.entendimento?.quem ?? []), ...pontos.filter((p) => p.estado !== 'descartado').map((p) => p.quem)]),
+        pessoas: await pessoasDoCaso(id),
         contagem: await q('select estado, count(*)::int n from tarefas where caso_id=$1 group by estado', [id]),
         agora: await q("select id,descricao,fila,iniciada_em from tarefas where caso_id=$1 and estado='rodando' order by id", [id]),
         material: await q('select id,tipo,nome,url,mime from material where caso_id=$1 order by id', [id]),
@@ -186,20 +187,50 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
   }
 
+  if (a === 'banco' && b && c === 'foto' && m === 'GET') {
+    const f = await um('select foto,foto_mime from banco_pessoas where id=$1 and foto is not null', [id]);
+    if (!f) throw new Erro('sem foto', 404);
+    return new Response(new Uint8Array(f.foto), { headers: { 'content-type': f.foto_mime, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000' } });
+  }
+
   if (a === 'pessoas' && b) {
-    const p = await um('select id,caso_id,apelidos from pessoas where id=$1', [id]);
+    const p = await um('select id,caso_id,apelidos,banco_id from pessoas where id=$1', [id]);
     if (!p) throw new Erro('pessoa não encontrada', 404);
-    if (c === 'foto' && m === 'GET') {
-      const f = await um('select foto,foto_mime from pessoas where id=$1 and foto is not null', [id]);
+    if (c === 'candidata' && m === 'GET') {
+      const f = await um('select candidata,candidata_mime from pessoas where id=$1 and candidata is not null', [id]);
       if (!f) throw new Erro('sem foto', 404);
-      return new Response(new Uint8Array(f.foto), { headers: { 'content-type': f.foto_mime, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000' } });
+      return new Response(new Uint8Array(f.candidata), { headers: { 'content-type': f.candidata_mime, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
+    }
+    if (c === 'candidata' && m === 'POST') {
+      const { aceitar } = await corpo(req);
+      if (aceitar) {
+        const ficha = await fichaDe(id);
+        const x = await q(`update banco_pessoas b set foto=p.candidata, foto_mime=p.candidata_mime, foto_em=now(),
+            dados=b.dados||jsonb_build_object('autor',p.candidata_info->>'site','licenca','imagem de notícia: direitos do veículo ou autor',
+              'origem',p.candidata_info->>'pagina','credito',p.candidata_info)
+          from pessoas p where p.id=$1 and b.id=$2 and p.candidata is not null returning b.id`, [id, ficha]);
+        if (!x.length) throw new Erro('não há foto para confirmar');
+      }
+      await q(`update pessoas set recusados=case when $2 then recusados else recusados||(candidata_info->>'imagem') end,
+        buscada_em=case when $2 then buscada_em end, candidata=null, candidata_mime=null, candidata_info=null where id=$1 and candidata is not null`, [id, !!aceitar]);
+      return { ok: true };
     }
     if (c === 'foto' && m === 'POST') {
       const a = (await req.formData()).get('foto');
       if (!(a instanceof File) || !/^image\/(png|jpeg|webp)$/.test(a.type) || a.size > 5_000_000) throw new Erro('Envie uma imagem PNG, JPG ou WEBP de até 5 MB.');
-      await q('update pessoas set foto=$2, foto_mime=$3, foto_em=now() where id=$1', [id, Buffer.from(await a.arrayBuffer()), a.type]);
+      const ficha = await fichaDe(id);
+      await q(`update banco_pessoas set foto=$2, foto_mime=$3, foto_em=now(), dados=dados-'autor'-'licenca'-'origem' where id=$1`, [ficha, Buffer.from(await a.arrayBuffer()), a.type]);
+      await q('update pessoas set auto=false where id=$1', [id]);
       return { ok: true };
     }
+    if (c === 'vincular' && m === 'POST') {
+      const ficha = Number((await corpo(req)).banco);
+      if (!(await um('select 1 from banco_pessoas where id=$1', [ficha]))) throw new Erro('ficha não encontrada', 404);
+      await vincular(id, ficha, false);
+      return { ok: true };
+    }
+    if (c === 'recusar' && m === 'POST') { await recusar(id, Number((await corpo(req)).banco)); return { ok: true }; }
+    if (c === 'buscar' && m === 'POST') { await pedirBusca(id); return { ok: true }; }
     if (c === 'juntar' && m === 'POST') {
       const alvo = Number((await corpo(req)).em);
       // shortcut: juntar não tem volta; guardar os apelidos de origem se alguém precisar separar.

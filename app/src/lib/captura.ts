@@ -161,3 +161,24 @@ export async function buscar(consulta: string, categoria = 'general', sinal?: Ab
     mudos: (j.unresponsive_engines ?? []).map((e: any) => e.join(': ')).join('; '),
   };
 }
+
+/** A imagem de capa que a própria página declara. */
+export function imagemDeCapa(html: string, base: string) {
+  const { document } = parseHTML(html);
+  const meta = (n: string) => document.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.getAttribute('content') || undefined;
+  const src = meta('og:image') || meta('twitter:image');
+  try { return src ? { url: new URL(src, base).href, legenda: meta('og:image:alt'), site: meta('og:site_name') } : null; } catch { return null; }
+}
+
+/** Baixa uma imagem com os mesmos cuidados das páginas: só endereço público, robots.txt e 5 MB. */
+export async function baixarImagem(url: string) {
+  for (let salto = 0; salto < 4; salto++) {
+    await verificar(url);
+    const r = await fetch(url, { redirect: 'manual', headers: { 'user-agent': AGENTE }, signal: AbortSignal.timeout(30_000) });
+    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location')!, url).href; continue; }
+    const mime = (r.headers.get('content-type') ?? '').split(';')[0];
+    if (!r.ok || !/^image\/(png|jpeg|webp)$/.test(mime)) return null;
+    return { bytes: await lerCorpo(r), mime };
+  }
+  return null;
+}

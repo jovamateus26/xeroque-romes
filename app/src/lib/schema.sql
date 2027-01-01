@@ -168,3 +168,26 @@ create table if not exists pessoas (
   foto bytea, foto_mime text, foto_em timestamptz, pos jsonb
 );
 create unique index if not exists pessoas_nome on pessoas (caso_id, (apelidos[1]));
+
+-- banco de pessoas, compartilhado entre os casos
+create table if not exists banco_pessoas (
+  id serial primary key, nome text not null, apelidos text[] not null, ocupacao text, dados jsonb not null default '{}',
+  wikidata text unique, foto bytea, foto_mime text, foto_em timestamptz, criado_em timestamptz not null default now()
+);
+alter table pessoas add column if not exists banco_id int references banco_pessoas(id) on delete set null;
+alter table pessoas add column if not exists buscada_em timestamptz;
+alter table pessoas add column if not exists busca_erro text;
+alter table pessoas add column if not exists auto boolean not null default false;
+alter table pessoas add column if not exists recusados text[] not null default '{}';
+-- fotos enviadas antes do banco existir passam para ele
+do $$ declare p record; novo int; begin
+  for p in select * from pessoas where foto is not null and banco_id is null loop
+    insert into banco_pessoas (nome,apelidos,foto,foto_mime,foto_em) values (p.nome,p.apelidos,p.foto,p.foto_mime,p.foto_em) returning id into novo;
+    update pessoas set banco_id=novo, foto=null where id=p.id;
+  end loop;
+end $$;
+
+-- foto achada numa notícia: só vale depois que você confirma
+alter table pessoas add column if not exists candidata bytea;
+alter table pessoas add column if not exists candidata_mime text;
+alter table pessoas add column if not exists candidata_info jsonb;

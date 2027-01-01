@@ -3,6 +3,7 @@ import { q, um, preparar, decidiu, gravarConfig } from '../lib/db';
 import { conexao, filas, reenfileirar, enfileirar, pausaGeral, type Fila } from '../lib/filas';
 import { executar, avancar } from '../lib/pipeline';
 import { ErroProvedor } from '../lib/ia';
+import { iniciarFotos } from '../lib/fotos';
 
 async function processar(tarefaId: number) {
   if (await pausaGeral()) return;
@@ -51,6 +52,7 @@ async function iniciar() {
   const workers = (['rede', 'ia'] as Fila[]).map((nome) =>
     new Worker(nome, async (job) => processar(job.data.tarefaId), { connection: conexao(), concurrency: concorrencia[nome] })
       .on('error', (e) => console.error(nome, e.message)));
+  workers.push(await iniciarFotos());
   const batida = async () => {
     await gravarConfig('trabalhador_visto', Date.now());
     await reenfileirar();
