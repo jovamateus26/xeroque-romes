@@ -9,7 +9,7 @@ Investigador local: não dá "verdadeiro ou falso". Traça linhas, mostra o mate
 1. **Entender:** pergunta, quem, onde, quando e os 2 ou 3 elementos centrais (com sinônimos e o idioma de origem).
 2. **Buscar e ler:** web, notícias, vídeos e redes. A IA escolhe o que abrir e busca a origem. Redes, vídeos e sites que bloqueiam ficam como pista.
 3. **Montar pontos:** o que tem relação com a pergunta vira uma pista, sem lado e sem rótulo de verdadeiro ou falso.
-4. **Quadro de deduções (tela cheia):** arraste um ponto até outro para ligar; nasce uma dedução que usa só os pontos ligados. O sistema também sugere deduções (lilás). Clique num ponto para ver o cartão; num fio, para desfazer; numa dedução meio azul, meio branca, de novo, para trocar de leitura.
+4. **Mural de investigação (tela cheia), com post-its, polaroides e fios:** arraste um ponto até outro para ligar; nasce uma dedução que usa só os pontos ligados. O sistema também sugere deduções (lilás). Clique num ponto para ver o cartão; num fio, para desfazer; numa dedução meio azul, meio branca, de novo, para trocar de leitura.
 5. **Conclusão (esfera dourada):** muda com os pontos ligados ou desligados; o texto só é reescrito no botão.
 
 Atalhos: Espaço (pistas), C (conclusão), M (material), T (tarefas), E (entendimento), D (decisões), F1 (ajuda, agrupar e sugerir deduções), Esc (fechar ou sair).
