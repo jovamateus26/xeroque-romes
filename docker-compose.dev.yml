@@ -1,0 +1,17 @@
+# Desenvolvimento: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+x-dev: &dev
+  image: xeroque-romes-app:dev
+  volumes:
+    - ./app/src:/app/src:ro
+
+services:
+  web:
+    <<: *dev
+    build: { context: ./app, target: dev }
+    command: ["npx", "next", "dev", "-H", "0.0.0.0", "-p", "3000"]
+    cpus: 2
+    mem_limit: 2g # o modo dev do Next não cabe nos 512m da produção
+
+  worker:
+    <<: *dev
+    command: ["npx", "tsx", "watch", "src/worker/index.ts"]

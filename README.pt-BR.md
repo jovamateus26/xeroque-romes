@@ -32,6 +32,12 @@ Abra http://127.0.0.1:3777. Precisa de Docker com Compose. Se o seu usuário nã
 
 Parar (sem apagar nada): `docker compose down`. Os containers voltam sozinhos depois de reiniciar o computador, a menos que você os tenha parado.
 
+Modo de desenvolvimento, que recarrega ao salvar em `app/src`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
 ## Onde fica cada coisa
 
 | Caminho | O quê |
