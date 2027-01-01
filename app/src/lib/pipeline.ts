@@ -6,6 +6,7 @@ import { criarTarefa } from './filas';
 import { buscar, capturar, textoDePdf, type Achado } from './captura';
 import { conferir, contem, palavrasDe, paragrafos, semAcento, semelhanca } from './peneira';
 import { ErroProvedor, modeloDe, perguntar } from './ia';
+import { TIPOS, lerData } from './tempo';
 import { lista, limpar, montar, semMoldura, type Entendimento } from './entendimento';
 import { balanco, arrumar, usados, A_CLASSIFICAR, chaveUrl, consultaValida, contarElementos, siteDe, type PontoB, type ParaArrumar } from './linhas';
 
@@ -274,9 +275,10 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
   };
   const nuvem = await naNuvem();
   // A checagem pede mais da IA: só vai para modelos de nuvem.
-  const CHECAR = nuvem ? ' CHECAGEM, em cada ponto: saberes (um por trecho que o sustenta: trecho; como a fonte sabe, segundo o próprio texto: "viu" = presenciou ou tem o documento original, "confirmou" = soube por outro e verificou, "ouviu" = repete o que outro disse, "nao_se_sabe" = não há como saber ou a origem é anônima, "suspeita_falso" = o próprio texto dá razão concreta para achar falso; prova = pedaço copiado letra por letra do trecho que mostra isso, vazio se "nao_se_sabe"); contradiz (só quando o ponto afirma algo incompatível com um PONTO JÁ REGISTRADO: ponto = número dele, citacao = pedaço copiado letra por letra do trecho novo; na dúvida, lista vazia).' : '';
+  const CHECAR = nuvem ? ' CHECAGEM, em cada ponto: saberes (um por trecho que o sustenta: trecho; como a fonte sabe, segundo o próprio texto: "viu" = presenciou ou tem o documento original, "confirmou" = soube por outro e verificou, "ouviu" = repete o que outro disse, "nao_se_sabe" = não há como saber ou a origem é anônima, "suspeita_falso" = o próprio texto dá razão concreta para achar falso; prova = pedaço copiado letra por letra do trecho que mostra isso, vazio se "nao_se_sabe"); contradiz (só quando o ponto afirma algo incompatível com um PONTO JÁ REGISTRADO: ponto = número dele, citacao = pedaço copiado letra por letra do trecho novo; na dúvida, lista vazia); categoria (do que o ponto trata, não se é verdade: "evento" = algo que aconteceu, uma decisão ou ação; "documento" = contrato, lei, registro, publicação; "local"; "pessoa"; "organizacao"; "objeto" = coisa, obra, construção ou veículo; "conta" = perfil, telefone, e-mail; "hipotese" = explicação que alguém propõe; "alegacao" = somente quando o próprio texto trata a afirmação como contestada, duvidosa ou boato); data (quando o FATO aconteceu, não quando foi publicado, como AAAA, AAAA-MM ou AAAA-MM-DD, só se o texto permitir saber; senão vazio) e data_prova (pedaço copiado letra por letra do trecho que mostra a data).' : '';
   const CAMPOS = nuvem ? {
     saberes: { type: 'array', items: { type: 'object', required: ['trecho', 'como', 'prova'], properties: { trecho: { type: 'integer' }, como: { type: 'string', enum: COMO }, prova: { type: 'string' } } } },
+    categoria: { type: 'string', enum: Object.keys(TIPOS) }, data: { type: 'string' }, data_prova: { type: 'string' },
     contradiz: { type: 'array', maxItems: 3, items: { type: 'object', required: ['ponto', 'citacao'], properties: { ponto: { type: 'integer' }, citacao: { type: 'string' } } } },
   } : {};
   const r = await perguntar<{ pontos: any[] }>({
@@ -319,6 +321,11 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
     }
     if (id !== pai?.id) await q('insert into fios (caso_id,de,para,relacao) values ($1,$2,$3,$$linha$$) on conflict do nothing', [c.id, id, pai?.id ?? null]);
     // Só vale o que vier com um pedaço que exista mesmo no texto lido.
+    // Não passa por cima do que já está preenchido (nem do que você escolheu).
+    if (Object.hasOwn(TIPOS, p.categoria)) await q('update pontos set categoria=coalesce(categoria,$2) where id=$1', [id, p.categoria]);
+    const data = lerData(p.data), dataProva = String(p.data_prova ?? '').trim();
+    if (data && dataProva.length >= 4 && seus.some((y) => conferir(dataProva, y.texto) !== 'nao_confere'))
+      await q('update pontos set data_fato=$2, data_prova=$3 where id=$1 and data_fato is null', [id, data, dataProva.slice(0, 300)]);
     for (const s of p.saberes ?? []) {
       const y = trechos[s.trecho - 1];
       if (!y || !seus.includes(y) || !COMO.includes(s.como)) continue;

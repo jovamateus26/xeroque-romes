@@ -10,6 +10,7 @@ import { CartaoPessoa, urlFoto, type Pessoa } from './pessoa';
 import { aparece, chaveNome } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 import { confirmado } from '../../lib/checagem';
+import { TIPOS } from '../../lib/tempo';
 
 type XY = { x: number; y: number };
 const CONCLUSAO = 0;
@@ -269,6 +270,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
                   {duas && <rect x={p.leitura ? -w / 2 : 0} y={y0} width={w / 2} height={h} className="meia" />}
                   {topo && <><text y={y0 + 32} textAnchor="middle" className="topo">{topo}</text>
                     <path d={`M${12 - w / 2} ${y0 + 39} H${w / 2 - 12}`} className="regua" /></>}
+                  {TIPOS[p.categoria ?? ''] && <text x={14 - w / 2} y={y0 + 16} fontSize="15">{TIPOS[p.categoria!][0]}<title>{TIPOS[p.categoria!][1]}</title></text>}
                   <text y={yTitulo} textAnchor="middle" className="manchete">{partes.map((t, i) => <tspan key={i} x={0} dy={i ? 22 : 0}>{t}</tspan>)}</text>
                   {corpo.length > 0 && <text y={yCorpo + 8} textAnchor="middle" className="resumo">{corpo.map((t, i) => <tspan key={i} x={0} dy={i ? 19 : 0}>{t}</tspan>)}</text>}
                 </g>

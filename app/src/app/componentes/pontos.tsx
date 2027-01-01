@@ -3,12 +3,13 @@
 import type { ReactNode } from 'react';
 import { api, fazer, Link_ } from './base';
 import { arrumar, siteDe, usados, type PontoB } from '../../lib/linhas';
+import { TIPOS, dataPorExtenso } from '../../lib/tempo';
 import { checar, COMO_SABE, CONTEUDO, FONTE } from '../../lib/checagem';
 
 export type Ponto = PontoB & {
   camada: number; texto: string; titulo: string | null; sobre: string; citacao: string | null; apoios: any[];
   leituras: { titulo: string; texto: string }[] | null; leitura: number; pos: { x: number; y: number } | null; criado_por: string; aberto: boolean; repete: boolean; sob: number | null; caso_id: number;
-  nota_fonte: string | null; nota_conteudo: number | null; contradiz: { id: number; citacao: string }[];
+  categoria: string | null; data_fato: string | null; data_prova: string | null; nota_fonte: string | null; nota_conteudo: number | null; contradiz: { id: number; citacao: string }[];
   linha: number | null; e_linha: boolean; linhaDe: number | null; membros: number[]; guardados: number; abriveis: number; oculto: boolean; cortado: boolean;
 };
 
@@ -51,6 +52,13 @@ export function CartaoPonto({ p, todos, busca, recarregar, escolher, fechar }: {
     <Papel titulo={nomeDe(p)} fechar={fechar}>
       <p>{p.texto || 'A IA está deduzindo…'}</p>
       {p.citacao && <p className="citacao">“{p.citacao}”</p>}
+      {!deducao && !grupo && <p className="miudo">
+        <label>Tipo{' '}<select value={p.categoria ?? ''} onChange={(e) => mudar({ categoria: e.target.value })}>
+          <option value="">não definido</option>
+          {Object.entries(TIPOS).map(([k, [i, nome]]) => <option key={k} value={k}>{i} {nome}</option>)}</select></label>
+        {' · '}Data do fato: <strong>{p.data_fato ? dataPorExtenso(p.data_fato) : 'não definida'}</strong>{' '}
+        <button className="elo" onClick={() => { const v = prompt('Quando o fato aconteceu? (2026, 03/2026 ou 15/03/2026)', p.data_fato ? dataPorExtenso(p.data_fato) : ''); if (v !== null) mudar({ data_fato: v }); }}>corrigir</button>
+        {p.data_prova && <> (sugerida pela IA: <i>“{p.data_prova}”</i>)</>}</p>}
       {(p.quem || p.tipo === 'fala') && <p className="miudo">Quem: <strong>{p.quem ?? 'não identificado'}</strong> {p.quem && (p.quem_confirmado ? '(confirmado por você)' : '(não confirmado)')}{' '}
         <button className="elo" onClick={() => { const q = prompt('Quem disse?', p.quem ?? ''); if (q !== null) mudar({ quem: q, quem_confirmado: false }); }}>corrigir</button>
         {p.quem && <button className="elo" onClick={() => mudar({ quem_confirmado: !p.quem_confirmado })}>{p.quem_confirmado ? 'desconfirmar' : 'confirmar'}</button>}</p>}

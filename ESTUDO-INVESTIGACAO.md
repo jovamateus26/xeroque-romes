@@ -305,8 +305,9 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 | Como a fonte sabe, fontes independentes, contradições | **Feito**, só com modelo na nuvem | Revisar a precisão: a IA pode errar a classificação |
 | Registro da coleta | URL final, data, hash, ferramenta e original | Imagem da página, quem coletou, exportar, conferir o hash depois |
 | Trilha de decisões | Separa código, IA e você | Impedir edição, exportar, registrar acessos |
-| Tipo de ponto e de relação | Genérico | Lista de tipos e relações |
-| Data do fato e linha do tempo | Não há | Campo e visão |
+| Tipo de ponto | **Feito:** nove tipos, sugeridos pela IA e editáveis | Revisar a precisão |
+| Tipo de relação entre pontos | Fios sem significado | Lista de relações |
+| Data do fato e linha do tempo | **Feito:** data parcial ou completa, com o trecho; tela própria | A IA pode errar a data: conferir |
 | Relatório | Não há | Decidir e gerar |
 | Segurança e LGPD | Sem login; chave sem criptografia; banco de pessoas entre casos | Login, criptografia, descarte, modo local |
 
@@ -315,7 +316,8 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 - [x] Avaliação das notícias (seções 6.1 e 7) e provedor NVIDIA (falta a chave para testar)
 - [x] Ficha do caso
 - [x] Linhas contínua ou tracejada
-- [ ] Tipos de ponto e de relação, data do fato e linha do tempo
+- [x] Tipos de ponto, data do fato e linha do tempo
+- [ ] Tipos de relação entre os pontos
 - [ ] Relatório e exportação com anexos e hash
 - [ ] Matriz de hipóteses (opcional)
 - [ ] Antes de uso profissional: login, criptografia, descarte, modo local

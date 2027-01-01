@@ -7,9 +7,10 @@ import { montarPontos, nomeDe } from '../../componentes/pontos';
 import { Rede } from '../../componentes/rede';
 import { CamposFicha } from '../../componentes/ficha';
 import { PERFIS } from '../../../lib/ficha';
+import { TIPOS, dataPorExtenso, linhaDoTempo } from '../../../lib/tempo';
 
 const ETAPAS: Record<string, string> = { entender: 'entendendo o pedido', buscar: 'buscando', triar: 'escolhendo o que abrir', buscar2: 'buscando a origem', triar2: 'escolhendo o que abrir', ler: 'lendo as páginas', ler2: 'lendo as páginas', montar: 'montando os pontos', fim: 'trabalhando' };
-const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['e', 'E', 'Entendimento'], ['f', 'F', 'Ficha'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
+const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['l', 'L', 'Linha do tempo'], ['e', 'E', 'Entendimento'], ['f', 'F', 'Ficha'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
 
 export default function PaginaCaso() {
   const { id } = useParams<{ id: string }>();
@@ -87,6 +88,18 @@ export default function PaginaCaso() {
           <Origem o={caso.origem} />
           <NaoAbertas fontes={dados.falharam} />
         </>}
+        {painel === 'Linha do tempo' && (() => {
+          const t = linhaDoTempo(montarPontos(dados).filter((p) => p.tipo !== 'deducao' && p.tipo !== 'linha' && p.estado !== 'descartado' && !p.repete));
+          const item = (p: (typeof t.semData)[number]) => <button key={p.id} className={`item-pista${p.ativo && !p.cortado ? '' : ' apagado'}`}
+            onClick={() => { setPainel(null); setSel(p.id); if (p.oculto) fazer(() => api(`pontos/${p.id}`, 'PATCH', { revelar: true }), recarregar); }}>
+            <strong>{p.data_fato ? `${dataPorExtenso(p.data_fato)} · ` : ''}{TIPOS[p.categoria ?? '']?.[0]} {nomeDe(p)}</strong><small>{p.texto}</small></button>;
+          return <>
+            <p><small>Ordem da data do fato, não da publicação. Data sugerida pela IA aparece no cartão com o trecho: confira.</small></p>
+            {!t.anos.length && <p className="vazio">Nenhum ponto com data. Preencha no cartão do ponto.</p>}
+            {t.anos.map((a) => <div key={a.ano}><h3>{a.ano}</h3>{a.itens.map(item)}</div>)}
+            {t.semData.length > 0 && <details><summary>{t.semData.length} sem data</summary>{t.semData.map(item)}</details>}
+          </>;
+        })()}
         {painel === 'Material' && <Material id={id} dados={dados} />}
         {painel === 'Tarefas' && <Tarefas id={id} />}
         {painel === 'Entendimento' && <Entendimento key={`${id}-${caso.versao}-${caso.entendimento ? 1 : 0}`} id={id} caso={caso} recarregar={recarregar} />}

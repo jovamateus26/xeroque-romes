@@ -209,3 +209,8 @@ create table if not exists contradicoes (
 
 -- ficha do caso
 alter table casos add column if not exists ficha jsonb;
+
+-- tipo do ponto e data do fato (não é a data da publicação)
+alter table pontos add column if not exists categoria text;
+alter table pontos add column if not exists data_fato text;
+alter table pontos add column if not exists data_prova text;
