@@ -2,6 +2,7 @@ import { balanco } from '../../../lib/linhas';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
 import { iniciarCaso, tarefasDoMaterial, refazer, aprofundar, ligarLivre, pararAprofundamento, pedirConclusao, pontosDoCaso, ligarPontos, soltarPontos, refazerDeducao, pedirSugestoes, limparDeducoes, pedirAgrupamento, promover, revelar } from '../../../lib/pipeline';
+import { pessoasDoCaso } from '../../../lib/pessoas-db';
 import { testar } from '../../../lib/ia';
 import { listarModelos, urlOllama, URL_GEMINI } from '../../../lib/catalogo';
 
@@ -166,12 +167,14 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     if (b && !c && m === 'GET') {
       const caso = await um('select * from casos where id=$1', [id]);
       if (!caso) throw new Erro('caso não encontrado', 404);
+      const pontos = await q('select * from pontos where caso_id=$1 order by camada, id', [id]);
       return {
         caso,
+        pessoas: await pessoasDoCaso(id, [...(caso.entendimento?.quem ?? []), ...pontos.filter((p) => p.estado !== 'descartado').map((p) => p.quem)]),
         contagem: await q('select estado, count(*)::int n from tarefas where caso_id=$1 group by estado', [id]),
         agora: await q("select id,descricao,fila,iniciada_em from tarefas where caso_id=$1 and estado='rodando' order by id", [id]),
         material: await q('select id,tipo,nome,url,mime from material where caso_id=$1 order by id', [id]),
-        pontos: await q('select * from pontos where caso_id=$1 order by camada, id', [id]),
+        pontos,
         fios: await q('select * from fios where caso_id=$1', [id]),
         elos: await q('select de,para from elos where caso_id=$1', [id]),
         apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
@@ -180,6 +183,36 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         ramos: await q('select id,ponto_id,etapa,repetidos from ramos where caso_id=$1 order by id', [id]),
         falharam: await q("select id,url,titulo,motivo,estado from fontes where caso_id=$1 and estado in ('falhou','pista') order by estado,id", [id]),
       };
+    }
+  }
+
+  if (a === 'pessoas' && b) {
+    const p = await um('select id,caso_id,apelidos from pessoas where id=$1', [id]);
+    if (!p) throw new Erro('pessoa não encontrada', 404);
+    if (c === 'foto' && m === 'GET') {
+      const f = await um('select foto,foto_mime from pessoas where id=$1 and foto is not null', [id]);
+      if (!f) throw new Erro('sem foto', 404);
+      return new Response(new Uint8Array(f.foto), { headers: { 'content-type': f.foto_mime, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000' } });
+    }
+    if (c === 'foto' && m === 'POST') {
+      const a = (await req.formData()).get('foto');
+      if (!(a instanceof File) || !/^image\/(png|jpeg|webp)$/.test(a.type) || a.size > 5_000_000) throw new Erro('Envie uma imagem PNG, JPG ou WEBP de até 5 MB.');
+      await q('update pessoas set foto=$2, foto_mime=$3, foto_em=now() where id=$1', [id, Buffer.from(await a.arrayBuffer()), a.type]);
+      return { ok: true };
+    }
+    if (c === 'juntar' && m === 'POST') {
+      const alvo = Number((await corpo(req)).em);
+      // shortcut: juntar não tem volta; guardar os apelidos de origem se alguém precisar separar.
+      const x = alvo !== id && await um('update pessoas set apelidos=apelidos||$3 where id=$1 and caso_id=$2 returning id', [alvo, p.caso_id, p.apelidos]);
+      if (!x) throw new Erro('escolha outra pessoa do mesmo caso');
+      await q('delete from pessoas where id=$1', [id]);
+      return { ok: true };
+    }
+    if (!c && m === 'PATCH') {
+      const d = await corpo(req);
+      if (typeof d.oculta === 'boolean') await q('update pessoas set oculta=$2 where id=$1', [id, d.oculta]);
+      if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) await q('update pessoas set pos=$2 where id=$1', [id, JSON.stringify({ x: Math.round(d.pos.x), y: Math.round(d.pos.y) })]);
+      return { ok: true };
     }
   }
 
@@ -294,7 +327,8 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
 
 async function tratar(req: Request, ctx: { params: Promise<{ rota: string[] }> }) {
   try {
-    return Response.json(await rotear(req, (await ctx.params).rota));
+    const r = await rotear(req, (await ctx.params).rota);
+    return r instanceof Response ? r : Response.json(r);
   } catch (e: any) {
     if (!(e instanceof Erro)) console.error(e);
     return Response.json({ erro: e instanceof Erro ? e.message : `Erro interno: ${e.message}` }, { status: e.status ?? 500 });
