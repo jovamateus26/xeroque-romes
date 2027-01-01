@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-/** Sem login: só aceita pedidos feitos a este computador e, para alterar algo, vindos da própria página. */
+/** A senha é conferida na API. Aqui: só aceita pedidos feitos a este computador e, para alterar algo, vindos da própria página. */
 export function proxy(req: NextRequest) {
   const host = req.headers.get('host') ?? '';
   if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return new NextResponse('host não permitido', { status: 403 });

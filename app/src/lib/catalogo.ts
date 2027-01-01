@@ -1,4 +1,5 @@
 /** O que o app sabe sobre cada provedor conhecido, e a lista de modelos de cada um. */
+import { decifrar } from './segredo';
 export const URL_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
 export const urlOllama = () => process.env.OLLAMA_URL || 'http://ollama:11434';
 
@@ -33,7 +34,7 @@ export async function listarModelos(p: P): Promise<Lista> {
   if (p.tipo === 'gemini' && !p.chave) return { modelos: listaFixa(), origem: 'lista', sugeridos, aviso: 'Lista inicial. Salve a chave para ver a lista da sua conta.' };
   try {
     const r = await fetch(`${base}${p.tipo === 'ollama' ? '/api/tags' : '/models'}`, {
-      headers: p.chave ? { authorization: `Bearer ${p.chave}` } : {}, signal: AbortSignal.timeout(15_000),
+      headers: p.chave ? { authorization: `Bearer ${decifrar(p.chave)}` } : {}, signal: AbortSignal.timeout(15_000),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();

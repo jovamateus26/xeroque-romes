@@ -4,6 +4,11 @@ import { usePathname } from 'next/navigation';
 import { api, fazer, useDados } from './base';
 
 export function Topo() {
+  // Na entrada não há o que mostrar, e a barra ficaria pedindo dados sem sessão.
+  return usePathname() === '/entrar' ? null : <Barra />;
+}
+
+function Barra() {
   const onde = usePathname();
   const { dados, erro, recarregar } = useDados('status', 2500);
   const item = (href: string, nome: string, ativo: boolean) => <Link href={href} className={ativo ? 'ativo' : ''}>{nome}</Link>;
@@ -23,6 +28,7 @@ export function Topo() {
           <button onClick={() => fazer(() => api('fila/pausa', 'POST', { pausado: !dados.pausado }), recarregar)}>
             {dados.pausado ? '▶ Retomar tudo' : '⏸ Pausar tudo'}
           </button>
+          <button onClick={() => fazer(() => api('sessao', 'DELETE'), () => location.assign('/entrar'))}>Sair</button>
         </>}
       </div>
     </header>

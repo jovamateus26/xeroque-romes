@@ -2,6 +2,8 @@ import { balanco } from '../../../lib/linhas';
 import { lerFicha } from '../../../lib/ficha';
 import { TIPOS, lerData } from '../../../lib/tempo';
 import { RELACOES } from '../../../lib/relacoes';
+import { cifrar } from '../../../lib/segredo';
+import { DIAS, bloqueadoPor, confere, contarErro, cookie, lerCookie, novoToken, resumir, resumoToken, senhaServe, zerarErros } from '../../../lib/senha';
 import { lerLimite } from '../../../lib/limite';
 import { gunzipSync } from 'node:zlib';
 import { montarPacote } from '../../../lib/pacote';
@@ -427,22 +429,68 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     if (!nome || !/^https?:\/\/\S+$/.test(end)) throw new Erro('Informe o nome e a URL (http...).');
     const chave = String(d.chave ?? '').trim() || null;
     // Ausente mantém o que está salvo; vazio tira o limite.
+    const guardada = chave && cifrar(chave);
     const porMinuto = d.por_minuto === undefined ? atual?.por_minuto ?? null : lerLimite(d.por_minuto);
     if (porMinuto === undefined) throw new Erro('Chamadas por minuto: um número de 1 a 1000, ou vazio para não limitar.');
-    if (!b && m === 'POST') { await q('insert into provedores (nome,tipo,url,chave,por_minuto) values ($1,$2,$3,$4,$5)', [nome, tipo, end, chave, porMinuto]); return { ok: true }; }
+    if (!b && m === 'POST') { await q('insert into provedores (nome,tipo,url,chave,por_minuto) values ($1,$2,$3,$4,$5)', [nome, tipo, end, guardada, porMinuto]); return { ok: true }; }
     if (m === 'PUT') {
       // Se a URL mudar e nenhuma chave nova vier, a antiga é apagada: ela não pode ir para outro servidor.
       await q(`update provedores set nome=$2, chave=case when $5 then null else coalesce($4, case when url=$3 then chave end) end, url=$3, por_minuto=$6 where id=$1`,
-        [id, nome, end, chave, d.apagar_chave === true, porMinuto]);
+        [id, nome, end, guardada, d.apagar_chave === true, porMinuto]);
       return { ok: true };
     }
   }
   throw new Erro('rota não encontrada', 404);
 }
 
+const logado = async (req: Request) => {
+  const t = lerCookie(req.headers.get('cookie'));
+  return !!t && !!(await um('select 1 from sessoes where token=$1 and expira>now()', [resumoToken(t)]));
+};
+
+async function abrirSessao() {
+  const t = novoToken();
+  await q('delete from sessoes where expira<=now()');
+  await q(`insert into sessoes (token,expira) values ($1, now() + make_interval(days => $2))`, [resumoToken(t), DIAS]);
+  return Response.json({ ok: true }, { headers: { 'set-cookie': cookie(t) } });
+}
+
+async function sessao(req: Request, b?: string): Promise<Response> {
+  const resumo = await lerConfig<string | null>('senha', null);
+  if (req.method === 'GET') return Response.json({ definida: !!resumo, logado: await logado(req) });
+  if (req.method === 'DELETE') {
+    const t = lerCookie(req.headers.get('cookie'));
+    if (t) await q('delete from sessoes where token=$1', [resumoToken(t)]);
+    return Response.json({ ok: true }, { headers: { 'set-cookie': cookie('', 0) } });
+  }
+  if (req.method !== 'POST') throw new Erro('rota não encontrada', 404);
+  const d = await corpo(req);
+  if (b === 'trocar' || !resumo) {
+    if (b === 'trocar' && !(resumo && (await logado(req)))) throw new Erro('Entre primeiro.', 401);
+    const nova = b === 'trocar' ? d.nova : d.senha;
+    if (!senhaServe(nova)) throw new Erro('A senha precisa ter de 8 a 200 caracteres.');
+    if (b === 'trocar' && !(await confere(d.atual, resumo!))) throw new Erro('A senha atual não confere.');
+    // Na criação, só o primeiro vale.
+    if (!resumo && !(await um("insert into config (chave,valor) values ('senha',$1) on conflict do nothing returning chave", [JSON.stringify(await resumir(nova))])))
+      throw new Erro('A senha já foi criada. Atualize a página.', 409);
+    if (resumo) await gravarConfig('senha', await resumir(nova));
+    await q('delete from sessoes');
+    return abrirSessao();
+  }
+  if (bloqueadoPor()) throw new Erro(`Muitas tentativas. Espere ${bloqueadoPor()} s.`, 429);
+  contarErro(); // conta antes de conferir, para pedidos em paralelo não passarem do limite
+  if (!(await confere(d.senha, resumo))) throw new Erro('Senha incorreta.', 401);
+  zerarErros();
+  return abrirSessao();
+}
+
 async function tratar(req: Request, ctx: { params: Promise<{ rota: string[] }> }) {
   try {
-    const r = await rotear(req, (await ctx.params).rota);
+    const rota = (await ctx.params).rota;
+    // Tudo o que é dado passa por aqui: sem sessão, só a própria entrada.
+    if (rota[0] === 'sessao') return await sessao(req, rota[1]);
+    if (!(await logado(req))) throw new Erro('Entre com a senha.', 401);
+    const r = await rotear(req, rota);
     return r instanceof Response ? r : Response.json(r);
   } catch (e: any) {
     if (!(e instanceof Erro)) console.error(e);

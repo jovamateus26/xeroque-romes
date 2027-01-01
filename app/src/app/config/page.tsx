@@ -17,6 +17,14 @@ export default function Config() {
         <Papel key={papel} papel={papel} nome={nome} atual={dados.modelos.find((m: any) => m.papel === papel)} provedores={dados.provedores} recarregar={recarregar} />)}
       <h2>Provedores</h2>
       <Provedores lista={dados.provedores} recarregar={recarregar} />
+      <h2>Senha de acesso</h2>
+      <form className="cartao" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; fazer(() => api('sessao/trocar', 'POST', Object.fromEntries(new FormData(f))), () => { f.reset(); alert('Senha trocada. As outras sessões foram encerradas.'); }); }}>
+        <div className="grade">
+          <label>Senha atual<input name="atual" type="password" required autoComplete="current-password" /></label>
+          <label>Nova senha<input name="nova" type="password" required minLength={8} autoComplete="new-password" /></label>
+        </div>
+        <button>Trocar senha</button>
+      </form>
     </>
   );
 }

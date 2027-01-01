@@ -309,7 +309,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 | Tipo de relação entre pontos | **Feito:** onze tipos, criados no cartão; a IA sugere só confirma, contradiz e causou, com trecho | Revisar a precisão |
 | Data do fato e linha do tempo | **Feito:** data parcial ou completa, com o trecho; tela própria | A IA pode errar a data: conferir |
 | Relatório | **Feito:** HTML no modelo da seção 8, com SHA-256 do arquivo e de cada página coletada (tecla R) | Pacote ZIP com os originais e SHA256SUMS. Faltam assinatura digital e carimbo de tempo |
-| Segurança e LGPD | Sem login; chave sem criptografia; banco de pessoas entre casos | Login, criptografia, descarte, modo local |
+| Segurança e LGPD | **Feito:** senha de acesso e chaves de API cifradas. Banco de pessoas entre casos | Criptografar os dados dos casos (hoje só por disco), descarte, modo local |
 
 ## 12. Plano de trabalho
 
@@ -321,7 +321,8 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 - [x] Relatório com anexos (URL, data, hash)
 - [x] Exportar os arquivos originais junto do relatório (ZIP)
 - [ ] Matriz de hipóteses (opcional)
-- [ ] Antes de uso profissional: login, criptografia, descarte, modo local
+- [x] Senha de acesso e chaves de API cifradas
+- [ ] Antes de uso profissional: disco criptografado, descarte, modo local
 
 ## 13. Situação das pendências
 

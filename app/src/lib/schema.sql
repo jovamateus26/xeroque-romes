@@ -240,3 +240,6 @@ create table if not exists relatorios (
   id serial primary key, caso_id int not null references casos(id) on delete cascade,
   sha256 text not null, html text not null, criado_em timestamptz not null default now()
 );
+
+-- sessões abertas (guarda só o resumo do token do cookie)
+create table if not exists sessoes (token text primary key, expira timestamptz not null);

@@ -69,8 +69,9 @@ cd app && npm ci && npm test && npm run typecheck
 
 ## Limites conhecidos
 
-- Sem login: a porta só existe em `127.0.0.1`. Não exponha na rede.
-- A chave de provedor fica no banco sem criptografia; nunca é devolvida à tela.
+- Uma senha só, sem usuários separados e sem HTTPS: a porta só existe em `127.0.0.1`. Não exponha na rede.
+- As chaves de API são cifradas no banco (a chave mestra fica no volume `segredo`) e nunca voltam à tela. **Os casos, páginas e pessoas não são cifrados**: use disco criptografado.
+- Esqueceu a senha? `docker compose exec postgres psql -U xeroque -d xeroque -c "delete from config where chave='senha'; delete from sessoes"` e crie outra.
 - Instagram, X, YouTube e afins não são abertos, então a publicação original costuma faltar: a tela avisa. Cole o texto em "Material coletado".
 - A IA às vezes junta ou separa demais, e uma dedução pode ir além dos pontos ligados: confira os trechos.
 - O quadro é feito para mouse; no celular não foi testado.

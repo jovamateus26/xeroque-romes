@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { q, um, decidiu } from './db';
 import { esperarVez, dormir } from './limite';
+import { decifrar } from './segredo';
 
 export type Papel = 'entender' | 'julgar' | 'decidir' | 'resumir' | 'imagem';
 export type Provedor = { id: number; nome: string; tipo: 'ollama' | 'gemini' | 'openai'; url: string; chave: string | null };
@@ -17,7 +18,7 @@ export async function modeloDe(papel: Papel): Promise<{ provedor: Provedor; mode
 
 const base = (p: Provedor) => p.url.replace(/\/+$/, '');
 const cabecalhos = (p: Provedor) => ({
-  'content-type': 'application/json', ...(p.chave ? { authorization: `Bearer ${p.chave}` } : {}),
+  'content-type': 'application/json', ...(p.chave ? { authorization: `Bearer ${decifrar(p.chave)}` } : {}),
 });
 
 /** O plano gratuito limita chamadas por minuto: espera o que o provedor pedir e tenta de novo. */

@@ -55,8 +55,9 @@ cd app && npm ci && npm test && npm run typecheck
 
 ## Limits
 
-- **No login.** The port is bound to `127.0.0.1` only. Do not expose it to a network.
-- The provider API key is stored unencrypted in the database.
+- **One password, no separate users, no HTTPS.** The port is bound to `127.0.0.1` only. Do not expose it to a network.
+- API keys are encrypted in the database (the master key lives in the `segredo` volume). **Cases, pages and people are not encrypted**: use an encrypted disk.
+- Forgot the password? `docker compose exec postgres psql -U xeroque -d xeroque -c "delete from config where chave='senha'; delete from sessoes"`, then create a new one.
 - Instagram, X, YouTube and similar are not opened; paste the text yourself.
 - The AI can over-merge or over-reach: check the quoted passages.
 - Built for a mouse; not tested on phones.
