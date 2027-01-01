@@ -11,7 +11,7 @@ The name is a Brazilian meme spelling of "Sherlock Holmes". The interface and th
 1. **Understand:** breaks your question into who, where, when and the central elements.
 2. **Search and read:** web, news, videos and social networks through SearXNG. Pages that block access are kept as leads.
 3. **Build points:** anything related to the question becomes a clue, with no side and no true/false label.
-4. **Deduction board:** drag one point onto another to get a deduction that uses only the connected points.
+4. **Investigation board** (post-its, polaroids and coloured strings): drag one post-it onto another to get a deduction that uses only the connected points.
 5. **Conclusion:** changes as you switch points on and off.
 
 People named in a case appear on the board next to the points they are in. Photos are uploaded by you.
