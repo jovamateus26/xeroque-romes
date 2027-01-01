@@ -175,6 +175,8 @@ create table if not exists banco_pessoas (
   wikidata text unique, foto bytea, foto_mime text, foto_em timestamptz, criado_em timestamptz not null default now()
 );
 alter table pessoas add column if not exists banco_id int references banco_pessoas(id) on delete set null;
+-- só a ficha criada pela busca automática, e sem nada seu, pode ser apagada ao recusar
+alter table banco_pessoas add column if not exists automatica boolean not null default false;
 alter table pessoas add column if not exists buscada_em timestamptz;
 alter table pessoas add column if not exists busca_erro text;
 alter table pessoas add column if not exists auto boolean not null default false;
@@ -200,6 +202,12 @@ insert into config (chave,valor) values ('nvidia_criada','true') on conflict do 
 -- checagem das notícias: como cada fonte sabe, contradições e as notas que você dá
 alter table trechos add column if not exists como_sabe text;
 alter table trechos add column if not exists como_prova text;
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_name='apoios' and column_name='como_sabe') then
+    alter table apoios add column como_sabe text, add column como_prova text;
+    update apoios a set como_sabe=t.como_sabe, como_prova=t.como_prova from trechos t where t.id=a.trecho_id;
+  end if;
+end $$;
 alter table pontos add column if not exists nota_fonte text check (nota_fonte in ('A','B','C','D','E','F'));
 alter table pontos add column if not exists nota_conteudo int check (nota_conteudo between 1 and 6);
 

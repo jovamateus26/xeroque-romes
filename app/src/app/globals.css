@@ -84,7 +84,8 @@ details summary { cursor:pointer; color:var(--fraco); font-size:13px; }
 .teclas button:hover, .teclas button.ativo { opacity:1; }
 .teclas kbd { font:12px Georgia,serif; min-width:28px; padding:4px 7px; text-align:center; background:#05090d; border:2px solid #c99a6b; border-radius:5px; }
 .flutua { position:absolute; cursor:auto; user-select:text; }
-.centralizar { left:18px; bottom:14px; background:none; border:0; color:#fff; font-family:Georgia,serif; cursor:pointer; }
+.centralizar { left:18px; bottom:14px; display:flex; gap:12px; }
+.centralizar button { background:none; border:0; color:#fff; font-family:Georgia,serif; cursor:pointer; }
 .desfazer { display:flex; gap:4px; }
 .centro-quadro { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); max-width:440px; text-align:center; }
 .gaveta { position:absolute; right:0; top:56px; bottom:0; width:min(640px,94vw); overflow:auto; padding:16px 18px; background:#0b1015f2; border-left:1px solid #1f3a46; }

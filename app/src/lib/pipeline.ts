@@ -337,17 +337,17 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
     const citados = (Array.isArray(p.pessoas) ? p.pessoas : []).map((n: unknown) => limpar(n, 120))
       .filter((n: string) => n && seus.some((y) => chaveNome(y.texto).includes(chaveNome(n))));
     if (citados.length) await q('update pontos set citados=(select array_agg(distinct n) from unnest(coalesce(citados,\'{}\')||$2::text[]) n) where id=$1', [id, citados]);
+    const repete = limpar(p.repete, 80);
+    for (const y of seus) {
+      await q('insert into apoios (ponto_id,trecho_id) values ($1,$2) on conflict do nothing', [id, y.id]);
+      if (repete && !semAcento(siteDe(y.url)).includes(semAcento(repete).replace(/\s+/g, ''))) await q('update trechos set repete=$2 where id=$1', [y.id, repete]);
+    }
     for (const s of p.saberes ?? []) {
       const y = trechos[s.trecho - 1];
       if (!y || !seus.includes(y) || !COMO.includes(s.como)) continue;
       const prova = String(s.prova ?? '').trim();
       const vale = s.como === 'nao_se_sabe' || (prova.length >= 12 && conferir(prova, y.texto) !== 'nao_confere');
-      if (vale) await q('update trechos set como_sabe=$2, como_prova=$3 where id=$1', [y.id, s.como, prova.slice(0, 400) || null]);
-    }
-    const repete = limpar(p.repete, 80);
-    for (const y of seus) {
-      await q('insert into apoios (ponto_id,trecho_id) values ($1,$2) on conflict do nothing', [id, y.id]);
-      if (repete && !semAcento(siteDe(y.url)).includes(semAcento(repete).replace(/\s+/g, ''))) await q('update trechos set repete=$2 where id=$1', [y.id, repete]);
+      if (vale) await q('update apoios set como_sabe=$3, como_prova=$4 where ponto_id=$1 and trecho_id=$2', [id, y.id, s.como, prova.slice(0, 400) || null]);
     }
   }
   const qual = (v: unknown) => {

@@ -41,9 +41,10 @@ async function buscar(pessoaId: number) {
   // Marca antes de tentar: mesmo com erro, só tenta de novo no dia seguinte.
   await q('update pessoas set buscada_em=now(), busca_erro=null where id=$1', [pessoaId]);
   try {
-    await daWikidata(p);
+    const falha = await daWikidata(p).then(() => null, (e) => e);
     const tem = await um('select 1 from pessoas x join banco_pessoas b on b.id=x.banco_id where x.id=$1 and b.foto is not null', [pessoaId]);
     if (!tem) await daNoticia(p);
+    if (falha) throw falha;
   } catch (e: any) {
     const erro = String(e.cause?.message ?? e.message).slice(0, 300);
     // Recusa por excesso de pedidos não conta como a busca do dia: volta em 1 hora.
@@ -67,16 +68,18 @@ async function daWikidata(p: any) {
     let ficha = await um('select id, foto is not null tem from banco_pessoas where wikidata=$1', [achado.id]);
     if (!ficha?.tem) {
       const c = await nomear(achado);
-      const foto = c.arquivo ? await baixarFoto(c.arquivo) : null;
-      const dados = { descricao: c.descricao, nascimento: c.nascimento, morte: c.morte, paises: c.paises, site: c.site, wikipedia: c.wikipedia,
-        ...(foto ? { autor: foto.autor, licenca: foto.licenca, origem: foto.origem } : {}) };
       // Uma ficha criada à mão para esta pessoa recebe os dados, em vez de virar duas.
       const alvo = ficha?.id ?? p.banco_id;
+      // Quem já tem foto fica com a dela, e com o crédito dela.
+      const temFoto = alvo && await um('select 1 from banco_pessoas where id=$1 and foto is not null', [alvo]);
+      const foto = c.arquivo && !temFoto ? await baixarFoto(c.arquivo) : null;
+      const dados = { descricao: c.descricao, nascimento: c.nascimento, morte: c.morte, paises: c.paises, site: c.site, wikipedia: c.wikipedia,
+        ...(foto ? { autor: foto.autor, licenca: foto.licenca, origem: foto.origem } : {}) };
       const args = [c.nome || p.nome, p.apelidos, c.ocupacoes.join(', ') || c.descricao, JSON.stringify(dados), c.id, foto?.bytes ?? null, foto?.mime ?? null];
       ficha = alvo
-        ? await um(`update banco_pessoas set nome=$1, apelidos=(select array_agg(distinct a) from unnest(apelidos||$2::text[]) a), ocupacao=$3, dados=$4, wikidata=$5,
+        ? await um(`update banco_pessoas set nome=$1, apelidos=(select array_agg(distinct a) from unnest(apelidos||$2::text[]) a), ocupacao=$3, dados=dados||$4::jsonb, wikidata=$5,
             foto=coalesce(foto,$6), foto_mime=coalesce(foto_mime,$7), foto_em=case when foto is null and $6::bytea is not null then now() else foto_em end where id=$8 returning id`, [...args, alvo])
-        : await um(`insert into banco_pessoas (nome,apelidos,ocupacao,dados,wikidata,foto,foto_mime,foto_em) values ($1,$2,$3,$4,$5,$6,$7,case when $6::bytea is not null then now() end) returning id`, args);
+        : await um(`insert into banco_pessoas (nome,apelidos,ocupacao,dados,wikidata,foto,foto_mime,foto_em,automatica) values ($1,$2,$3,$4,$5,$6,$7,case when $6::bytea is not null then now() end,true) returning id`, args);
     }
     await vincular(p.id, ficha!.id, true);
     await decidiu({ casoId: p.caso_id, quem: 'codigo', acao: `preencher a ficha de ${p.nome} com a Wikidata ${achado.id}` });

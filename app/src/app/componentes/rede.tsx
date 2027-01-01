@@ -358,7 +358,10 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
         <button onClick={() => { fazer(() => api(`casos/${id}/soltar`, 'POST', { de: elo.de, para: elo.para }), recarregar); setElo(null); }}>✂ Desfazer ligação</button>
         <button onClick={() => setElo(null)}>✕</button>
       </div>}
-      {pontos.length > 1 && <button className="flutua centralizar" onClick={enquadrar}>⌖ enquadrar</button>}
+      {pontos.length > 1 && <div className="flutua centralizar">
+        <button onClick={() => { if (confirm('Refazer a posição de todos os pontos? O que você arrastou volta ao lugar automático.')) { setMovidos({}); fazer(() => api(`casos/${id}/arrumar`, 'POST'), recarregar); } }}>▦ arrumar</button>
+        <button onClick={enquadrar}>⌖ enquadrar</button>
+      </div>}
     </div>
   );
 }

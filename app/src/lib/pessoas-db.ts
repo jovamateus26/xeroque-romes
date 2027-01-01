@@ -52,5 +52,8 @@ export async function recusar(pessoaId: number, bancoId: number) {
   await q(`update pessoas set recusados=recusados||$2::text[], banco_id=nullif(banco_id,$3), auto=false, buscada_em=null where id=$1`,
     [pessoaId, [`banco:${bancoId}`, ...(b?.wikidata ? [b.wikidata] : [])], bancoId]);
   // Ficha que ninguém mais usa e que veio só da busca automática não fica no banco.
-  await q(`delete from banco_pessoas where id=$1 and wikidata is not null and not exists (select 1 from pessoas where banco_id=$1)`, [bancoId]);
+  await q(`delete from banco_pessoas where id=$1 and automatica and not exists (select 1 from pessoas where banco_id=$1)`, [bancoId]);
+  // Se tem algo seu, fica: saem só os dados de quem não era.
+  await q(`update banco_pessoas set wikidata=null, ocupacao=null, dados=dados-'{descricao,nascimento,morte,paises,site,wikipedia}'::text[]
+    where id=$1 and wikidata is not null and not exists (select 1 from pessoas where banco_id=$1)`, [bancoId]);
 }

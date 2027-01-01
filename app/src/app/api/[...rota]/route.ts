@@ -148,6 +148,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     if (c === 'conclusao' && m === 'POST') { await pedirConclusao(id); return { ok: true }; }
     if (c === 'ligar' && m === 'POST') { const d = await corpo(req); const no = await ligarPontos(id, Number(d.de), Number(d.para)); await reenfileirar(id); return { id: no }; }
     if (c === 'soltar' && m === 'POST') { const d = await corpo(req); await soltarPontos(id, Number(d.de), Number(d.para)); await reenfileirar(id); return { ok: true }; }
+    if (c === 'arrumar' && m === 'POST') { await q('update pontos set pos=null where caso_id=$1', [id]); return { ok: true }; }
     if (c === 'posicoes' && m === 'POST') {
       const lista = ((await corpo(req)).lista ?? []).filter((p: any) => Number.isInteger(p?.id) && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 500);
       for (const p of lista) await q('update pontos set pos=$3 where id=$1 and caso_id=$2 and pos is null', [p.id, id, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })]);
@@ -184,7 +185,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       const html = montarRelatorio({
         caso: { ...caso, consultas: (await q('select distinct consulta from fontes where caso_id=$1 and consulta is not null order by 1', [id])).map((x) => x.consulta) }, capturas: capturas.map((x) => ({ ...x, original: undefined, original_sha: x.original ? sha256(gunzipSync(x.original)) : null })),
         pontos: await pontosDoCaso(id), pessoas: (await pessoasDoCaso(id)).filter((p: any) => !p.oculta) as any, geradoEm: new Date(),
-        apoios: await q(`select a.ponto_id, t.texto, t.repete, t.como_sabe, f.autor, f.url, f.publicado_em, t.captura_id
+        apoios: await q(`select a.ponto_id, t.texto, t.repete, a.como_sabe, f.autor, f.url, f.publicado_em, t.captura_id
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
         relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
         falharam: await q("select url,titulo,motivo from fontes where caso_id=$1 and estado in ('falhou','pista') order by id", [id]),
@@ -216,7 +217,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         pontos,
         fios: await q('select * from fios where caso_id=$1', [id]),
         elos: await q('select de,para from elos where caso_id=$1', [id]),
-        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, t.como_sabe, t.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
+        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, a.como_sabe, a.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
         relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
         combinacoes: await q('select * from combinacoes where caso_id=$1 order by id', [id]),
@@ -244,7 +245,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       const { aceitar } = await corpo(req);
       if (aceitar) {
         const ficha = await fichaDe(id);
-        const x = await q(`update banco_pessoas b set foto=p.candidata, foto_mime=p.candidata_mime, foto_em=now(),
+        const x = await q(`update banco_pessoas b set automatica=false, foto=p.candidata, foto_mime=p.candidata_mime, foto_em=now(),
             dados=b.dados||jsonb_build_object('autor',p.candidata_info->>'site','licenca','imagem de notícia: direitos do veículo ou autor',
               'origem',p.candidata_info->>'pagina','credito',p.candidata_info)
           from pessoas p where p.id=$1 and b.id=$2 and p.candidata is not null returning b.id`, [id, ficha]);
@@ -258,7 +259,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       const a = (await req.formData()).get('foto');
       if (!(a instanceof File) || !/^image\/(png|jpeg|webp)$/.test(a.type) || a.size > 5_000_000) throw new Erro('Envie uma imagem PNG, JPG ou WEBP de até 5 MB.');
       const ficha = await fichaDe(id);
-      await q(`update banco_pessoas set foto=$2, foto_mime=$3, foto_em=now(), dados=dados-'autor'-'licenca'-'origem' where id=$1`, [ficha, Buffer.from(await a.arrayBuffer()), a.type]);
+      await q(`update banco_pessoas set automatica=false, foto=$2, foto_mime=$3, foto_em=now(), dados=dados-'autor'-'licenca'-'origem' where id=$1`, [ficha, Buffer.from(await a.arrayBuffer()), a.type]);
       await q('update pessoas set auto=false where id=$1', [id]);
       return { ok: true };
     }
