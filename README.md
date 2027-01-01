@@ -14,7 +14,7 @@ The name is a Brazilian meme spelling of "Sherlock Holmes". The interface and th
 4. **Investigation board** (post-its, polaroids and coloured strings): drag one post-it onto another to get a deduction that uses only the connected points.
 5. **Conclusion:** changes as you switch points on and off.
 
-People named in a case appear on the board next to the points they are in. Photos are uploaded by you.
+People named in a case appear on the board next to the points they are in. Public figures get a photo from Wikimedia Commons automatically (marked for you to check); otherwise a news cover image can be suggested, with credit, for you to confirm. People are stored in a bank shared across cases. No face recognition. Names are sent to Wikimedia and to your AI provider; news photos remain their owners' property.
 
 ## Run
 
