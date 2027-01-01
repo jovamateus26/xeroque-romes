@@ -16,6 +16,12 @@ Atalhos: Espaço (pistas), C (conclusão), M (material), T (tarefas), E (entendi
 
 Se o provedor de IA recusar (chave, cota, crédito ou modelo), o caso pausa e a tela mostra o motivo.
 
+## Checagem das notícias
+
+Cada informação mostra quantas fontes independentes a sustentam, como cada uma soube (com o trecho), contradições e uma sugestão de nota para o conteúdo (1 a 6). A nota da fonte (A a F) é sempre sua. A ficha do caso (tecla F) registra perfil, finalidade e escopo. No quadro, fio contínuo é confirmado (A1, A2, B1 ou B2) e tracejado não é. Cada ponto tem um tipo e a data do fato; a tecla L abre a linha do tempo. Pontos podem ser relacionados entre si (parente, trabalha em, contradiz…), com fio rotulado: tracejado até você confirmar. Em Configurações, cada provedor tem um limite de chamadas por minuto (os gratuitos começam em 30) e a fila espaça os pedidos. A tecla R gera o relatório do caso em HTML, com o SHA-256 do arquivo e de cada página coletada, e o pacote ZIP com os arquivos originais. A base está em [ESTUDO-INVESTIGACAO.md](ESTUDO-INVESTIGACAO.md). Os sinais da IA só são gerados com modelo na nuvem, em buscas feitas a partir desta versão.
+
+NVIDIA: crie a chave em build.nvidia.com, salve em Configurações e escolha o modelo.
+
 ## Modelos
 
 **Gemini (recomendado):** em Configurações, informe só a chave e escolha o modelo. Uma primeira camada usa cerca de 6 a 7 chamadas; sugerir deduções, 1 (automático após a primeira camada); cada ligação, 1; aprofundar uma linha, 2; reescrever a conclusão, 1. Mover pontos não usa IA. No plano gratuito o Google usa o que é enviado.
@@ -63,8 +69,9 @@ cd app && npm ci && npm test && npm run typecheck
 
 ## Limites conhecidos
 
-- Sem login: a porta só existe em `127.0.0.1`. Não exponha na rede.
-- A chave de provedor fica no banco sem criptografia; nunca é devolvida à tela.
+- Uma senha só, sem usuários separados e sem HTTPS: a porta só existe em `127.0.0.1`. Não exponha na rede.
+- As chaves de API são cifradas no banco (a chave mestra fica no volume `segredo`) e nunca voltam à tela. **Os casos, páginas e pessoas não são cifrados**: use disco criptografado.
+- Esqueceu a senha? `docker compose exec postgres psql -U xeroque -d xeroque -c "delete from config where chave='senha'; delete from sessoes"` e crie outra.
 - Instagram, X, YouTube e afins não são abertos, então a publicação original costuma faltar: a tela avisa. Cole o texto em "Material coletado".
 - A IA às vezes junta ou separa demais, e uma dedução pode ir além dos pontos ligados: confira os trechos.
 - O quadro é feito para mouse; no celular não foi testado.

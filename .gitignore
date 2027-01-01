@@ -1,5 +1,6 @@
 # segredos e configuração local
 .env
+.segredo/
 # banco e modelos (a pasta dos modelos vai vazia, para nascer com o dono certo)
 dados/*
 !dados/modelos/

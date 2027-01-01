@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { cifrar } from './segredo';
 
 const g = globalThis as unknown as { _pool?: pg.Pool; _pronto?: Promise<void> };
 
@@ -16,6 +17,9 @@ async function migrar() {
   try {
     await c.query('select pg_advisory_lock(1)');
     await c.query(readFileSync(join(process.cwd(), 'src/lib/schema.sql'), 'utf8'));
+    // Chaves salvas antes da criptografia são cifradas aqui, uma vez.
+    for (const x of (await c.query("select id,chave from provedores where chave<>'' and chave not like 'v1:%'")).rows)
+      await c.query('update provedores set chave=$2 where id=$1', [x.id, cifrar(x.chave)]);
     const { rows } = await c.query('select count(*)::int as n from provedores');
     if (rows[0].n === 0) {
       const p = await c.query("insert into provedores (nome,tipo,url) values ('Ollama local','ollama',$1) returning id",

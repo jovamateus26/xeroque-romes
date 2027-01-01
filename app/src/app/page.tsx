@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, useDados, Selo, hora, fazer } from './componentes/base';
+import { CamposFicha } from './componentes/ficha';
 
 export default function Casos() {
   const { dados, erro, recarregar } = useDados<any[]>('casos', 3000);
@@ -33,6 +34,10 @@ export default function Casos() {
             <label>Texto colado (post, matéria, anotação)<textarea name="texto" /></label>
           </div>
           <label>Documentos (PDF, texto ou print)<input type="file" name="arquivos" multiple accept=".pdf,.txt,.md,.csv,image/png,image/jpeg,image/webp" /></label>
+          <details>
+            <summary>Ficha do caso: perfil, finalidade e escopo (opcional)</summary>
+            <CamposFicha />
+          </details>
           <details>
             <summary>Ajustes da busca (opcional)</summary>
             <div className="grade">

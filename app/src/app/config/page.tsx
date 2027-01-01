@@ -16,13 +16,25 @@ export default function Config() {
       {PAPEIS.map(([papel, nome]) =>
         <Papel key={papel} papel={papel} nome={nome} atual={dados.modelos.find((m: any) => m.papel === papel)} provedores={dados.provedores} recarregar={recarregar} />)}
       <h2>Provedores</h2>
-      {dados.provedores.map((p: any) => <Provedor key={p.id} p={p} recarregar={recarregar} />)}
-      <Provedor recarregar={recarregar} />
+      <Provedores lista={dados.provedores} recarregar={recarregar} />
+      <h2>Senha de acesso</h2>
+      <form className="cartao" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; fazer(() => api('sessao/trocar', 'POST', Object.fromEntries(new FormData(f))), () => { f.reset(); alert('Senha trocada. As outras sessões foram encerradas.'); }); }}>
+        <div className="grade">
+          <label>Senha atual<input name="atual" type="password" required autoComplete="current-password" /></label>
+          <label>Nova senha<input name="nova" type="password" required minLength={8} autoComplete="new-password" /></label>
+        </div>
+        <button>Trocar senha</button>
+      </form>
     </>
   );
 }
 
 const AVISO_GEMINI = 'No plano gratuito, o Google usa o que você envia e as respostas para melhorar os produtos dele, e revisores humanos podem ler. Os termos pedem para não enviar dados pessoais, sensíveis ou confidenciais, e exigem 18 anos ou mais.';
+
+const AVISO_NVIDIA = 'Chave gratuita de teste da NVIDIA (build.nvidia.com): feita para avaliação, com limite de chamadas por minuto, e o que você envia pode ser aproveitado. Confira os termos e não use com dados pessoais de um caso real.';
+
+/** Aviso recolhido: abre no clique (e pelo teclado). */
+const Dica = ({ texto }: { texto: string }) => <details className="dica"><summary>ⓘ Aviso de privacidade</summary><small className="erro">{texto}</small></details>;
 
 function Papel({ papel, nome, atual, provedores, recarregar }: any) {
   const [prov, setProv] = useState<string>(String(atual?.provedor_id ?? provedores[0]?.id ?? ''));
@@ -56,9 +68,24 @@ function Papel({ papel, nome, atual, provedores, recarregar }: any) {
         {msg && <span className={msg.ok ? '' : 'erro'}>{msg.mensagem}</span>}
       </div>
       {lista?.aviso && <small className="bloco">{lista.aviso}</small>}
-      {escolhido?.tipo === 'gemini' && <small className="bloco erro">{AVISO_GEMINI}</small>}
+      {escolhido?.tipo === 'gemini' && <Dica texto={AVISO_GEMINI} />}
+      {escolhido?.url?.includes('integrate.api.nvidia.com') && <Dica texto={AVISO_NVIDIA} />}
     </div>
   );
+}
+
+/** Um formulário só: os campos mudam conforme o provedor escolhido. */
+function Provedores({ lista, recarregar }: { lista: any[]; recarregar: () => void }) {
+  const [sel, setSel] = useState<string>('');
+  const escolhido = sel === 'novo' ? undefined : lista.find((p) => String(p.id) === sel) ?? lista[0];
+  const valor = escolhido ? String(escolhido.id) : 'novo';
+  return (<>
+    <label>Provedor<select value={valor} onChange={(e) => setSel(e.target.value)}>
+      {lista.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.tem_chave ? ' (chave salva)' : p.tipo === 'ollama' ? ' (neste computador)' : ' (sem chave)'}</option>)}
+      <option value="novo">+ Outro compatível com OpenAI</option>
+    </select></label>
+    <Provedor key={valor} p={escolhido} recarregar={recarregar} />
+  </>);
 }
 
 function Provedor({ p, recarregar }: { p?: any; recarregar: () => void }) {
@@ -77,19 +104,26 @@ function Provedor({ p, recarregar }: { p?: any; recarregar: () => void }) {
   const recado = msg && <span className={msg.ok ? '' : 'erro'}> {msg.mensagem}</span>;
   return (
     <form className="cartao" onSubmit={salvar}>
-      <strong>{p ? p.nome : 'Outro provedor compatível com OpenAI'}</strong>
+      <strong>{p ? p.nome : 'Novo provedor'}</strong>
       {tipo === 'ollama' && <p><small>Roda neste computador, sem chave. A lista de modelos acima mostra os instalados.</small></p>}
       {tipo === 'gemini' && <>
-        <p><small className="erro">{AVISO_GEMINI}</small></p>
+        <Dica texto={AVISO_GEMINI} />
         <p><small>Só falta a chave, criada em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer noopener">aistudio.google.com/apikey</a>. Depois de salvar, escolha “Gemini” nas tarefas acima. Ela fica só no servidor.</small></p>
-        <label>Chave de API {p?.tem_chave ? '(salva; preencha só para trocar)' : ''}<input name="chave" type="password" autoComplete="off" required /></label>
+        <label>Chave de API {p?.tem_chave ? '(salva; preencha só para trocar)' : ''}<input name="chave" type="password" autoComplete="off" required={!p?.tem_chave} /></label>
       </>}
+      {p?.url?.includes('integrate.api.nvidia.com') && <p><small>Crie a chave em <a href="https://build.nvidia.com" target="_blank" rel="noreferrer noopener">build.nvidia.com</a>, salve aqui, escolha “NVIDIA” e um modelo nas tarefas acima e use “Testar conexão”.</small></p>}
+      {p?.url?.includes('integrate.api.nvidia.com') && <Dica texto={AVISO_NVIDIA} />}
       {tipo === 'openai' && <div className="grade">
         <label>Nome<input name="nome" defaultValue={p?.nome} required /></label>
         <label>URL<input name="url" defaultValue={p?.url} required placeholder="https://…/v1" /></label>
         <label>Chave de API {p?.tem_chave ? '(salva; deixe vazio para manter)' : '(se o provedor pedir)'}<input name="chave" type="password" autoComplete="off" /></label>
       </div>}
-      {tipo !== 'ollama' && <button className="primario">Salvar</button>}
+      {tipo !== 'ollama' && <>
+        <label>Chamadas por minuto (vazio = sem limite)
+          <input name="por_minuto" type="number" min={1} max={1000} defaultValue={p ? p.por_minuto ?? '' : 30} /></label>
+        <p><small>A fila espaça as chamadas para não passar disso. No plano gratuito, 30 deixa folga para um limite de 40. O limite real depende do modelo e da conta: confira no painel do provedor e baixe o número se aparecer erro 429.</small></p>
+        <button className="primario">Salvar</button>
+      </>}
       {testarBotao}
       {tipo === 'gemini' && p?.tem_chave && <button type="button" onClick={() => confirm('Apagar a chave salva?') && enviar({ apagar_chave: true })}>Apagar chave</button>}
       {tipo === 'openai' && p && <button type="button" onClick={() => confirm(`Remover o provedor ${p.nome}?`) && fazer(() => api(`provedores/${p.id}`, 'DELETE'), recarregar)}>Remover</button>}

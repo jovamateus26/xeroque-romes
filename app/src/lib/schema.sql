@@ -191,3 +191,55 @@ end $$;
 alter table pessoas add column if not exists candidata bytea;
 alter table pessoas add column if not exists candidata_mime text;
 alter table pessoas add column if not exists candidata_info jsonb;
+
+-- NVIDIA já cadastrada (uma vez só: se você remover, não volta). Só falta a chave.
+insert into provedores (nome,tipo,url) select 'NVIDIA','openai','https://integrate.api.nvidia.com/v1'
+  where not exists (select 1 from config where chave='nvidia_criada') and not exists (select 1 from provedores where url like 'https://integrate.api.nvidia.com/%');
+insert into config (chave,valor) values ('nvidia_criada','true') on conflict do nothing;
+
+-- checagem das notícias: como cada fonte sabe, contradições e as notas que você dá
+alter table trechos add column if not exists como_sabe text;
+alter table trechos add column if not exists como_prova text;
+alter table pontos add column if not exists nota_fonte text check (nota_fonte in ('A','B','C','D','E','F'));
+alter table pontos add column if not exists nota_conteudo int check (nota_conteudo between 1 and 6);
+
+-- relações entre pontos (a contradição é um dos tipos)
+create table if not exists relacoes (
+  id serial primary key, de int not null references pontos(id) on delete cascade, para int not null references pontos(id) on delete cascade,
+  tipo text not null, citacao text, desde text, confirmada boolean not null default false, criado_por text not null default 'ia',
+  unique (de, para, tipo)
+);
+do $$ begin
+  if to_regclass('contradicoes') is not null then
+    insert into relacoes (de,para,tipo,citacao) select ponto_id,outro_id,'contradiz',citacao from contradicoes on conflict do nothing;
+    drop table contradicoes;
+  end if;
+end $$;
+
+-- ficha do caso
+alter table casos add column if not exists ficha jsonb;
+
+-- tipo do ponto e data do fato (não é a data da publicação)
+alter table pontos add column if not exists categoria text;
+alter table pontos add column if not exists data_fato text;
+alter table pontos add column if not exists data_prova text;
+
+-- chamadas por minuto de cada provedor (vazio = sem limite). Os gratuitos começam em 30, só na primeira vez.
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_name='provedores' and column_name='por_minuto') then
+    alter table provedores add column por_minuto int, add column proxima_vaga timestamptz;
+    update provedores set por_minuto=30 where tipo='gemini' or url like 'https://integrate.api.nvidia.com/%';
+  end if;
+end $$;
+
+-- pessoas citadas pelo nome em cada ponto (quem escreveu ou falou fica em "quem")
+alter table pontos add column if not exists citados text[];
+
+-- relatórios gerados: o arquivo fica como saiu, com o SHA-256 dele
+create table if not exists relatorios (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  sha256 text not null, html text not null, criado_em timestamptz not null default now()
+);
+
+-- sessões abertas (guarda só o resumo do token do cookie)
+create table if not exists sessoes (token text primary key, expira timestamptz not null);

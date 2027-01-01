@@ -69,8 +69,10 @@ details summary { cursor:pointer; color:var(--fraco); font-size:13px; }
 @keyframes surge { from { opacity:0; transform:scale(.6); } }
 .linha-fio path { fill:none; }
 .linha-fio .corpo { stroke-width:2.6; stroke-linecap:round; opacity:.85; filter:drop-shadow(1px 3px 1px #0005); pointer-events:none; }
-.linha-fio.sugerida .corpo { stroke-dasharray:8 6; } .linha-fio.apagada .corpo { opacity:.35; }
+.linha-fio.nao-confirmada .corpo, .linha-fio.sugerida .corpo { stroke-dasharray:8 6; } .linha-fio.apagada .corpo { opacity:.35; }
 .linha-fio .pega { stroke:transparent; stroke-width:12; cursor:pointer; }
+.relacao { pointer-events:none; } .relacao path { fill:none; stroke:#14110d; stroke-width:1.8; opacity:.75; } .relacao.nao-confirmada path { stroke-dasharray:3 5; }
+.tabuleiro .relacao text { font-size:12px; font-weight:700; fill:#14110d; stroke:#fdf6e3; stroke-width:4px; paint-order:stroke; }
 .fantasma { fill:none; stroke:#fff; stroke-width:2.5; stroke-dasharray:6 6; pointer-events:none; }
 .alfinete { pointer-events:none; filter:drop-shadow(1px 2px 1px #0008); } .alfinete circle + circle { fill:#fff9; }
 .topo-caso { position:absolute; left:22px; top:16px; max-width:min(440px,40vw); font-family:Georgia,"Noto Serif",serif; pointer-events:none; background:#1c1009d9; padding:10px 14px; border-radius:8px; }
@@ -116,3 +118,4 @@ details summary { cursor:pointer; color:var(--fraco); font-size:13px; }
 .ficha-pessoa { max-height:500px; overflow:hidden auto; } .ficha-pessoa input, .ficha-pessoa select { max-width:100%; } .ficha-pessoa img { width:100%; max-height:200px; object-fit:contain; border-radius:8px; }
 .pessoas-barra { position:absolute; left:12px; bottom:56px; display:flex; gap:8px; }
 .tabuleiro .pessoa .duvida { font-size:22px; font-weight:700; fill:#fff; stroke:#b3202a; stroke-width:5px; paint-order:stroke; }
+.dica { margin:6px 0; } .dica summary { cursor:pointer; font-size:13px; opacity:.8; }

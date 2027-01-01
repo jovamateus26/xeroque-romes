@@ -6,6 +6,9 @@ import { criarTarefa } from './filas';
 import { buscar, capturar, textoDePdf, type Achado } from './captura';
 import { conferir, contem, palavrasDe, paragrafos, semAcento, semelhanca } from './peneira';
 import { ErroProvedor, modeloDe, perguntar } from './ia';
+import { TIPOS, lerData } from './tempo';
+import { chaveNome } from './pessoas';
+import { RELACOES_IA } from './relacoes';
 import { lista, limpar, montar, semMoldura, type Entendimento } from './entendimento';
 import { balanco, arrumar, usados, A_CLASSIFICAR, chaveUrl, consultaValida, contarElementos, siteDe, type PontoB, type ParaArrumar } from './linhas';
 
@@ -273,19 +276,31 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
     return false;
   };
   const nuvem = await naNuvem();
-  const r = await perguntar<{ pontos: any[] }>({
-    papel: 'julgar', acao: 'montar pontos', casoId: c.id, tarefaId: t.id, sinal, maxTokens: nuvem ? 4000 : 700,
-    sistema: `Você organiza o que foi encontrado em pontos de uma investigação. Um ponto é uma informação, fala, desmentido ou opinião com relação DIRETA com a pergunta; o que só usa palavras parecidas fica de fora (lista vazia é resposta válida).${pai ? ' Ao aprofundar, vale também tudo o que tiver relação direta com a LINHA A APROFUNDAR (contexto, antecedentes, posições).' : ''} Traga todas as linhas encontradas, sem julgar se são verdadeiras e sem separar a favor de contra. Faça um ponto para cada informação distinta: a fala principal, outras falas, a justificativa dada, o que aconteceu depois, cada reação, crítica, ressalva e posição diferente são pontos separados. Junte no mesmo ponto só os trechos que repetem a mesma informação, mesmo com palavras ou idiomas diferentes. Para cada ponto: trechos (números de todos os que o sustentam), titulo (nome curto, de 2 a 5 palavras, em português), texto (uma frase curta em português, só com o que os trechos dizem), sobre ("fato": se aconteceu ou foi dito; "ideia": opinião sobre a ideia em si), tipo (fala, informacao ou opiniao), quem (autor da fala ou opinião, só se o texto disser; senão vazio), citacao (trecho copiado letra por letra, no idioma original, ou vazio), repete (veículo ou publicação que o texto cita como fonte da informação, ou vazio), mesmo_que (número de um ponto JÁ REGISTRADO que diz exatamente a mesma coisa; se o trecho acrescenta detalhe, reação, crítica ou ressalva, é ponto novo e vale 0). ${SEM_ROTULO} ${AVISO}`,
+  // A checagem pede mais da IA: só vai para modelos de nuvem.
+  const CHECAR = nuvem ? ' CHECAGEM, em cada ponto: saberes (um por trecho que o sustenta: trecho; como a fonte sabe, segundo o próprio texto: "viu" = presenciou ou tem o documento original, "confirmou" = soube por outro e verificou, "ouviu" = repete o que outro disse, "nao_se_sabe" = não há como saber ou a origem é anônima, "suspeita_falso" = o próprio texto dá razão concreta para achar falso; prova = pedaço copiado letra por letra do trecho que mostra isso, vazio se "nao_se_sabe"); categoria (do que o ponto trata, não se é verdade: "evento" = algo que aconteceu, uma decisão ou ação; "documento" = contrato, lei, registro, publicação; "local"; "pessoa" = só quando o ponto descreve quem alguém é, como perfil ou vínculo (o que a pessoa fez ou sofreu é "evento"); "organizacao"; "objeto" = coisa, obra, construção ou veículo; "conta" = perfil, telefone, e-mail; "hipotese" = explicação que alguém propõe; "alegacao" = somente quando o próprio texto trata a afirmação como contestada, duvidosa ou boato); data (quando o FATO aconteceu, não quando foi publicado, como AAAA, AAAA-MM ou AAAA-MM-DD, só se o texto permitir saber; senão vazio) e data_prova (pedaço copiado letra por letra do trecho que mostra a data); pessoas (nome e sobrenome das pessoas de carne e osso citadas no ponto, como o texto escreve; nunca órgão, empresa, veículo de imprensa, cargo ou termo genérico como "adolescente", "suspeito" ou "especialista"; lista vazia se não houver). RELAÇÕES (lista à parte): só as que um trecho afirma com clareza entre dois pontos; de e para = "n" + posição do ponto na sua lista (n1, n2…) ou "r" + número de um PONTO JÁ REGISTRADO (r12); tipo, lido "de tipo para": confirma (de reforça para com outra evidência; não vale só tratar do mesmo assunto), contradiz (afirmam coisas incompatíveis), causou (o fato de "de" levou ao fato de "para"); citacao = pedaço copiado letra por letra do trecho que mostra a relação. Na dúvida, lista vazia.' : '';
+  const CAMPOS = nuvem ? {
+    saberes: { type: 'array', items: { type: 'object', required: ['trecho', 'como', 'prova'], properties: { trecho: { type: 'integer' }, como: { type: 'string', enum: COMO }, prova: { type: 'string' } } } },
+    categoria: { type: 'string', enum: Object.keys(TIPOS) }, data: { type: 'string' }, data_prova: { type: 'string' },
+    pessoas: { type: 'array', items: { type: 'string' } },
+  } : {};
+  const LIGACOES = nuvem ? { relacoes: { type: 'array', maxItems: 12, items: { type: 'object', required: ['de', 'para', 'tipo', 'citacao'], properties: {
+    de: { type: 'string' }, para: { type: 'string' }, tipo: { type: 'string', enum: RELACOES_IA }, citacao: { type: 'string' } } } } } : {};
+  const r = await perguntar<{ pontos: any[]; relacoes?: any[] }>({
+    papel: 'julgar', acao: 'montar pontos', casoId: c.id, tarefaId: t.id, sinal, maxTokens: nuvem ? 6000 : 700,
+    sistema: `Você organiza o que foi encontrado em pontos de uma investigação. Um ponto é uma informação, fala, desmentido ou opinião com relação DIRETA com a pergunta; o que só usa palavras parecidas fica de fora (lista vazia é resposta válida).${pai ? ' Ao aprofundar, vale também tudo o que tiver relação direta com a LINHA A APROFUNDAR (contexto, antecedentes, posições).' : ''} Traga todas as linhas encontradas, sem julgar se são verdadeiras e sem separar a favor de contra. Faça um ponto para cada informação distinta: a fala principal, outras falas, a justificativa dada, o que aconteceu depois, cada reação, crítica, ressalva e posição diferente são pontos separados. Junte no mesmo ponto só os trechos que repetem a mesma informação, mesmo com palavras ou idiomas diferentes. Para cada ponto: trechos (números de todos os que o sustentam), titulo (nome curto, de 2 a 5 palavras, em português), texto (uma frase curta em português, só com o que os trechos dizem), sobre ("fato": se aconteceu ou foi dito; "ideia": opinião sobre a ideia em si), tipo (fala, informacao ou opiniao), quem (autor da fala ou opinião, só se o texto disser; senão vazio), citacao (trecho copiado letra por letra, no idioma original, ou vazio), repete (veículo ou publicação que o texto cita como fonte da informação, ou vazio), mesmo_que (número de um ponto JÁ REGISTRADO que diz exatamente a mesma coisa; se o trecho acrescenta detalhe, reação, crítica ou ressalva, é ponto novo e vale 0).${CHECAR} ${SEM_ROTULO} ${AVISO}`,
     usuario: `PERGUNTA: ${e.pergunta}\nAFIRMAÇÃO: ${e.afirmacao}${pai ? `\nLINHA A APROFUNDAR: ${pai.texto}` : ''}\n\nPONTOS JÁ REGISTRADOS:\n${existentes.slice(0, 60).map((p) => `${p.id}. ${curto(p.texto, 140)}`).join('\n') || '(nenhum)'}\n\n${
       trechos.map((x, i) => `TRECHO ${i + 1} (${siteDe(x.url)}, ${x.publicado_em?.slice(0, 10) ?? 'sem data'}, "${curto(x.titulo ?? '', 90)}"):\n<<<\n${x.texto}\n>>>`).join('\n\n')}`,
-    esquema: { type: 'object', required: ['pontos'], properties: { pontos: { type: 'array', items: {
-      type: 'object', required: ['trechos', 'titulo', 'texto', 'sobre', 'tipo', 'quem', 'citacao', 'repete', 'mesmo_que'], properties: {
+    esquema: { type: 'object', required: ['pontos', ...Object.keys(LIGACOES)], properties: { ...LIGACOES, pontos: { type: 'array', items: {
+      type: 'object', required: ['trechos', 'titulo', 'texto', 'sobre', 'tipo', 'quem', 'citacao', 'repete', 'mesmo_que', ...Object.keys(CAMPOS)], properties: {
+        ...CAMPOS,
         trechos: { type: 'array', items: { type: 'integer' } }, titulo: { type: 'string' }, texto: { type: 'string' }, sobre: { type: 'string', enum: ['fato', 'ideia'] },
         tipo: { type: 'string', enum: ['fala', 'informacao', 'opiniao'] }, quem: { type: 'string' }, citacao: { type: 'string' }, repete: { type: 'string' }, mesmo_que: { type: 'integer' } } } } } },
   });
   const teto = ramo ? (await um('select livre from casos where id=$1', [c.id]))!.livre.porCamada : 40;
   let criados = 0, somados = 0;
-  for (const p of r.pontos ?? []) {
+  const novos = new Map<string, number>(); // "n1" da resposta → número no banco
+  const registrados = new Set(existentes.map((y) => y.id as number));
+  for (const [ordem, p] of (r.pontos ?? []).entries()) {
     const seus: any[] = [...new Set((p.trechos ?? []) as number[])].map((n) => trechos[n - 1]).filter(Boolean);
     const x = seus[0];
     const texto = limpar(p.texto, 400);
@@ -310,12 +325,40 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
       if (ramo && pai && id !== pai.id && !noRamo(id)) await q('update ramos set repetidos=array_append(repetidos,$2) where id=$1 and not ($2 = any(repetidos))', [ramo, id]);
       if (citacao) await q('update pontos set citacao=coalesce(citacao,$2), quem=coalesce(quem,$3) where id=$1', [id, citacao, limpar(p.quem, 120) || null]);
     }
+    novos.set(`n${ordem + 1}`, id!);
     if (id !== pai?.id) await q('insert into fios (caso_id,de,para,relacao) values ($1,$2,$3,$$linha$$) on conflict do nothing', [c.id, id, pai?.id ?? null]);
+    // Só vale o que vier com um pedaço que exista mesmo no texto lido.
+    // Não passa por cima do que já está preenchido (nem do que você escolheu).
+    if (Object.hasOwn(TIPOS, p.categoria)) await q('update pontos set categoria=coalesce(categoria,$2) where id=$1', [id, p.categoria]);
+    const data = lerData(p.data), dataProva = String(p.data_prova ?? '').trim();
+    if (data && dataProva.length >= 4 && seus.some((y) => conferir(dataProva, y.texto) !== 'nao_confere'))
+      await q('update pontos set data_fato=$2, data_prova=$3 where id=$1 and data_fato is null', [id, data, dataProva.slice(0, 300)]);
+    // Só o nome que aparece mesmo no texto lido.
+    const citados = (Array.isArray(p.pessoas) ? p.pessoas : []).map((n: unknown) => limpar(n, 120))
+      .filter((n: string) => n && seus.some((y) => chaveNome(y.texto).includes(chaveNome(n))));
+    if (citados.length) await q('update pontos set citados=(select array_agg(distinct n) from unnest(coalesce(citados,\'{}\')||$2::text[]) n) where id=$1', [id, citados]);
+    for (const s of p.saberes ?? []) {
+      const y = trechos[s.trecho - 1];
+      if (!y || !seus.includes(y) || !COMO.includes(s.como)) continue;
+      const prova = String(s.prova ?? '').trim();
+      const vale = s.como === 'nao_se_sabe' || (prova.length >= 12 && conferir(prova, y.texto) !== 'nao_confere');
+      if (vale) await q('update trechos set como_sabe=$2, como_prova=$3 where id=$1', [y.id, s.como, prova.slice(0, 400) || null]);
+    }
     const repete = limpar(p.repete, 80);
     for (const y of seus) {
       await q('insert into apoios (ponto_id,trecho_id) values ($1,$2) on conflict do nothing', [id, y.id]);
       if (repete && !semAcento(siteDe(y.url)).includes(semAcento(repete).replace(/\s+/g, ''))) await q('update trechos set repete=$2 where id=$1', [y.id, repete]);
     }
+  }
+  const qual = (v: unknown) => {
+    const s = String(v ?? '').trim().toLowerCase(), n = Number(s.slice(1));
+    return s[0] === 'n' ? novos.get(s) : s[0] === 'r' && registrados.has(n) ? n : undefined;
+  };
+  for (const k of r.relacoes ?? []) {
+    const de = qual(k.de), para = qual(k.para), prova = String(k.citacao ?? '').trim();
+    // Só entra com os dois pontos identificados e um trecho que exista no texto lido.
+    if (!de || !para || de === para || !RELACOES_IA.includes(k.tipo) || prova.length < 12 || !trechos.some((y) => conferir(prova, y.texto) !== 'nao_confere')) continue;
+    await q('insert into relacoes (de,para,tipo,citacao) values ($1,$2,$3,$4) on conflict do nothing', [de, para, k.tipo, prova.slice(0, 400)]);
   }
   await q("update trechos set usado=true, estado='analisado' where id = any($1)", [trechos.map((x) => x.id)]);
   return `${criados} ponto(s) novo(s), ${somados} apoio(s) a pontos que já existiam, de ${trechos.length} trecho(s)`;
@@ -454,6 +497,7 @@ export async function pontosDoCaso(casoId: number) {
     apoios: apoios.filter((a) => a.ponto_id === p.id) }) as ParaArrumar & { texto: string; titulo: string | null; quem: string | null; leituras: any }));
 }
 
+const COMO = ['viu', 'confirmou', 'ouviu', 'nao_se_sabe', 'suspeita_falso'];
 const SEM_ROTULO = 'Não rotule nada como verdadeiro, falso, mito, boato, lenda, desmentido ou comprovado por conta própria: descreva quem disse ou mostrou o quê. Escreva em português com acentuação correta.';
 const LEITURAS = { type: 'array', items: { type: 'object', required: ['titulo', 'texto'], properties: { titulo: { type: 'string' }, texto: { type: 'string' } } } };
 const REGRA_DEDUCAO = 'Uma dedução é o que os pontos, juntos, permitem afirmar, usando só o que está neles: nada de fora. Cada leitura tem titulo (2 a 5 palavras) e texto (1 ou 2 frases em português). Dê DUAS leituras somente quando os mesmos pontos admitirem interpretações realmente diferentes; senão, uma. Não separe a favor de contra. ' + SEM_ROTULO;
@@ -592,7 +636,7 @@ async function agrupar(c: Caso, t: Tarefa, sinal: AbortSignal) {
   const ja = await q("select id,titulo from pontos where caso_id=$1 and e_linha and estado<>'descartado' and id<>$2", [c.id, sobra]);
   const r = await perguntar<{ linhas: any[] }>({
     papel: 'julgar', acao: 'agrupar em linhas', casoId: c.id, tarefaId: t.id, sinal, maxTokens: 4000,
-    sistema: `Você separa as informações de uma investigação em LINHAS: os assuntos principais, de 3 a 6. Cada informação entra em uma linha só. titulo: nome do assunto, de 2 a 5 palavras, dizendo sobre quem ou o quê é, nunca um veredito (nada de "falso", "desmentido", "crença", "mito"). resumo: uma frase neutra sobre o que a linha reúne. pontos: números das informações. O que não se encaixar em nenhum assunto fica de fora. Se uma linha já existente servir, repita o título dela exatamente. Não separe a favor de contra. ${SEM_ROTULO} ${AVISO}`,
+    sistema: `Você separa as informações de uma investigação em LINHAS: os assuntos principais, de 3 a 6. Cada informação entra em uma linha só. titulo: nome do assunto, de 2 a 5 palavras, dizendo sobre quem ou o quê é, nunca um veredito (nada de "falso", "desmentido", "crença", "mito"). resumo: uma frase neutra sobre o que a linha reúne. pontos: números das informações. Toda informação deve entrar em uma linha, inclusive perfil de envolvidos, motivação, opinião e serviço ao público; só fica de fora o que não tiver relação nenhuma com a pergunta. Se uma linha já existente servir, repita o título dela exatamente. Não separe a favor de contra. ${SEM_ROTULO} ${AVISO}`,
     usuario: `PERGUNTA: ${entendimentoDe(c).pergunta}\n${ja.length ? `\nLINHAS JÁ EXISTENTES:\n${ja.map((l) => l.titulo).join('\n')}\n` : ''}\nINFORMAÇÕES:\n${soltas.map((p) => `${p.id}. ${p.quem ? `${p.quem}: ` : ''}${curto(p.texto, 200)}`).join('\n')}`,
     esquema: { type: 'object', required: ['linhas'], properties: { linhas: { type: 'array', items: { type: 'object', required: ['titulo', 'resumo', 'pontos'], properties: {
       titulo: { type: 'string' }, resumo: { type: 'string' }, pontos: { type: 'array', items: { type: 'integer' } } } } } } },
