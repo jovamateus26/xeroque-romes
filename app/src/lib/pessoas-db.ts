@@ -1,12 +1,13 @@
 import { q, um } from './db';
-import { nomesNovos } from './pessoas';
+import { nomesNovos, nomesDePessoa } from './pessoas';
 
 /** Cria quem ainda falta no caso, a partir do entendimento e de quem os pontos citam. */
 export async function sincronizarPessoas(casoId: number) {
   const nomes = await q<{ nome: string }>(`select jsonb_array_elements_text(coalesce(entendimento->'quem','[]')) nome from casos where id=$1
-    union all select quem from pontos where caso_id=$1 and quem is not null and estado<>'descartado'`, [casoId]);
+    union all select quem from pontos where caso_id=$1 and quem is not null and estado<>'descartado'
+    union all select unnest(citados) from pontos where caso_id=$1 and estado<>'descartado'`, [casoId]);
   const atuais = await q<{ apelidos: string[] }>('select apelidos from pessoas where caso_id=$1', [casoId]);
-  for (const n of nomesNovos(nomes.map((x) => x.nome), atuais))
+  for (const n of nomesNovos(nomes.flatMap((x) => nomesDePessoa(x.nome)), atuais))
     await q('insert into pessoas (caso_id,nome,apelidos) values ($1,$2,array[$3]) on conflict do nothing', [casoId, n.nome.slice(0, 120), n.chave]);
 }
 

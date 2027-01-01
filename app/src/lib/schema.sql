@@ -231,3 +231,6 @@ do $$ begin
     update provedores set por_minuto=30 where tipo='gemini' or url like 'https://integrate.api.nvidia.com/%';
   end if;
 end $$;
+
+-- pessoas citadas pelo nome em cada ponto (quem escreveu ou falou fica em "quem")
+alter table pontos add column if not exists citados text[];
