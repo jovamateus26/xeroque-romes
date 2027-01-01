@@ -268,6 +268,7 @@ function Relatorios({ id }: { id: string }) {
     {erro && <p className="erro">{erro}</p>}
     {dados?.map((r: any) => <div key={r.id} className="cartao">
       <a href={`/api/relatorios/${r.id}`} download>Baixar relatório de {new Date(r.criado_em).toLocaleString('pt-BR')}</a>
+      <br /><a href={`/api/relatorios/${r.id}/pacote`} download>Baixar pacote com os originais (.zip)</a>
       <p><small>SHA-256: <code style={{ wordBreak: 'break-all' }}>{r.sha256}</code></small></p>
     </div>)}
     {dados && dados.length > 0 && <p><small>Para conferir um arquivo: <code>sha256sum nome-do-arquivo.html</code> deve dar o mesmo código.</small></p>}

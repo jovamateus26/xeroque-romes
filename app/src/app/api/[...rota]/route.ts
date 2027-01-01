@@ -4,6 +4,7 @@ import { TIPOS, lerData } from '../../../lib/tempo';
 import { RELACOES } from '../../../lib/relacoes';
 import { lerLimite } from '../../../lib/limite';
 import { gunzipSync } from 'node:zlib';
+import { montarPacote } from '../../../lib/pacote';
 import { montarRelatorio, sha256 } from '../../../lib/relatorio';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
@@ -283,6 +284,16 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
   }
 
+  if (a === 'relatorios' && b && c === 'pacote' && m === 'GET') {
+    const r = await um('select caso_id,html,criado_em from relatorios where id=$1', [id]);
+    if (!r) throw new Erro('relatório não encontrado', 404);
+    // Só o que já existia quando o relatório saiu, na mesma ordem do anexo dele.
+    const capturas = await q('select texto,original from capturas where caso_id=$1 and capturado_em<=$2 order by id', [r.caso_id, r.criado_em]);
+    const material = await q('select id,nome,bytes,conteudo from material where caso_id=$1 and criado_em<=$2 order by id', [r.caso_id, r.criado_em]);
+    const dados = montarPacote(r.html, capturas.map((x) => ({ texto: x.texto, original: x.original ? gunzipSync(x.original) : null })), material as any);
+    return new Response(new Uint8Array(dados), { headers: { 'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
+      'content-disposition': `attachment; filename="pacote-caso-${r.caso_id}-${id}.zip"` } });
+  }
   if (a === 'relatorios' && b && m === 'GET') {
     const r = await um('select caso_id,html from relatorios where id=$1', [id]);
     if (!r) throw new Erro('relatório não encontrado', 404);
