@@ -76,6 +76,10 @@ cd app && npm ci && npm test && npm run typecheck
 
 Quem é citado no caso aparece no quadro, ligado aos pontos em que está. No cartão: enviar foto, juntar nomes repetidos ou ocultar o que não for pessoa. Não entra na conclusão.
 
+## Fotos e banco de pessoas
+
+Numa fila própria, o app procura cada pessoa ou empresa na Wikidata; a IA escolhe o homônimo certo pelo contexto e a foto do Wikimedia Commons entra sozinha, marcada com **?** para você conferir. Sem foto lá, a capa de uma notícia do caso cujo título traz o nome vira **sugestão**, com crédito e link: dar crédito não autoriza republicar, então use só para a sua pesquisa. Quem está sem foto é procurado de novo uma vez por dia. As fichas ficam num banco compartilhado entre os casos. Não há reconhecimento facial. Os nomes são enviados à Wikimedia e ao provedor de IA. `WIKIMEDIA_CONTATO` no `.env` (e-mail ou site) reduz as recusas por excesso de pedidos.
+
 ## Linhas e informações
 
 - Cada ponto tem um pai só, o ponto de onde nasceu, e o quadro desenha só esse fio. Ao caso ligam apenas os assuntos criados pela IA e as deduções.

@@ -288,8 +288,9 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
               <g transform={`rotate(${giro(x.id + 3)} 0 ${10 - x.h / 2})`}>
                 <rect x={-x.w / 2} y={-x.h / 2} width={x.w} height={x.h} className="folha" />
                 <rect x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} className="sem-foto" />
-                {x.foto ? <image href={urlFoto(x)} x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} preserveAspectRatio="xMidYMid slice" />
+                {x.foto ? <image href={urlFoto(x)} x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} preserveAspectRatio="xMidYMin slice" />
                   : <text y={20 - x.h / 2 + foto / 2} textAnchor="middle" className="iniciais">{x.nome.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</text>}
+                {(x.sugestao || x.auto || (x.candidata_info && !x.foto)) && <text x={x.w / 2 - 14} y={24 - x.h / 2} textAnchor="middle" className="duvida">?<title>{x.sugestao ? 'Já existe no banco: abra para vincular' : x.auto ? 'Preenchido automaticamente: confira' : 'Há uma foto de notícia para você confirmar'}</title></text>}
                 <text y={x.h / 2 - 11} textAnchor="middle" className="nome">{quebrar(x.nome, Math.floor(x.w / 10), 1)[0]}</text>
               </g>
             </g>
