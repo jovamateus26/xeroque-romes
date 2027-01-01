@@ -11,6 +11,7 @@ import { aparece, chaveNome } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 import { confirmado } from '../../lib/checagem';
 import { TIPOS } from '../../lib/tempo';
+import { RELACOES } from '../../lib/relacoes';
 
 type XY = { x: number; y: number };
 const CONCLUSAO = 0;
@@ -321,6 +322,15 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
               {l.tipo.startsWith('elo') && <path d={d} className="pega" onPointerDown={(e) => { e.stopPropagation(); const r = caixa.current!.getBoundingClientRect(); setElo({ de: l.de, para: l.para, x: e.clientX - r.left, y: e.clientY - r.top }); }} />}
             </g>
           );
+        })}
+        {(dados.relacoes ?? []).filter((r: any) => porId.has(r.de) && porId.has(r.para)).map((r: any) => {
+          const a = alfinete(r.de), c = alfinete(r.para);
+          // Arco para o lado, maior quanto mais longe: relações na mesma coluna não se cobrem.
+          const mx = (a.x + c.x) / 2 - 30 - Math.hypot(c.x - a.x, c.y - a.y) / 3, my = (a.y + c.y) / 2;
+          return <g key={`r${r.id}`} className={`relacao${r.confirmada ? '' : ' nao-confirmada'}`}>
+            <path d={`M${a.x} ${a.y} Q${mx} ${my} ${c.x} ${c.y}`} />
+            <text x={(a.x + 2 * mx + c.x) / 4} y={my} textAnchor="middle">{RELACOES[r.tipo] ?? r.tipo}</text>
+          </g>;
         })}
         {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
         {[...pontos.map((p) => ({ k: `${p.id}`, c: alfinete(p.id), cor: cor(p.id) })), ...gente.map((x) => ({ k: `p${x.id}`, c: alfinetePessoa(x), cor: CORES[0] })),

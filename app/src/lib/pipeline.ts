@@ -7,6 +7,7 @@ import { buscar, capturar, textoDePdf, type Achado } from './captura';
 import { conferir, contem, palavrasDe, paragrafos, semAcento, semelhanca } from './peneira';
 import { ErroProvedor, modeloDe, perguntar } from './ia';
 import { TIPOS, lerData } from './tempo';
+import { RELACOES_IA } from './relacoes';
 import { lista, limpar, montar, semMoldura, type Entendimento } from './entendimento';
 import { balanco, arrumar, usados, A_CLASSIFICAR, chaveUrl, consultaValida, contarElementos, siteDe, type PontoB, type ParaArrumar } from './linhas';
 
@@ -275,18 +276,19 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
   };
   const nuvem = await naNuvem();
   // A checagem pede mais da IA: só vai para modelos de nuvem.
-  const CHECAR = nuvem ? ' CHECAGEM, em cada ponto: saberes (um por trecho que o sustenta: trecho; como a fonte sabe, segundo o próprio texto: "viu" = presenciou ou tem o documento original, "confirmou" = soube por outro e verificou, "ouviu" = repete o que outro disse, "nao_se_sabe" = não há como saber ou a origem é anônima, "suspeita_falso" = o próprio texto dá razão concreta para achar falso; prova = pedaço copiado letra por letra do trecho que mostra isso, vazio se "nao_se_sabe"); contradiz (só quando o ponto afirma algo incompatível com um PONTO JÁ REGISTRADO: ponto = número dele, citacao = pedaço copiado letra por letra do trecho novo; na dúvida, lista vazia); categoria (do que o ponto trata, não se é verdade: "evento" = algo que aconteceu, uma decisão ou ação; "documento" = contrato, lei, registro, publicação; "local"; "pessoa"; "organizacao"; "objeto" = coisa, obra, construção ou veículo; "conta" = perfil, telefone, e-mail; "hipotese" = explicação que alguém propõe; "alegacao" = somente quando o próprio texto trata a afirmação como contestada, duvidosa ou boato); data (quando o FATO aconteceu, não quando foi publicado, como AAAA, AAAA-MM ou AAAA-MM-DD, só se o texto permitir saber; senão vazio) e data_prova (pedaço copiado letra por letra do trecho que mostra a data).' : '';
+  const CHECAR = nuvem ? ' CHECAGEM, em cada ponto: saberes (um por trecho que o sustenta: trecho; como a fonte sabe, segundo o próprio texto: "viu" = presenciou ou tem o documento original, "confirmou" = soube por outro e verificou, "ouviu" = repete o que outro disse, "nao_se_sabe" = não há como saber ou a origem é anônima, "suspeita_falso" = o próprio texto dá razão concreta para achar falso; prova = pedaço copiado letra por letra do trecho que mostra isso, vazio se "nao_se_sabe"); categoria (do que o ponto trata, não se é verdade: "evento" = algo que aconteceu, uma decisão ou ação; "documento" = contrato, lei, registro, publicação; "local"; "pessoa"; "organizacao"; "objeto" = coisa, obra, construção ou veículo; "conta" = perfil, telefone, e-mail; "hipotese" = explicação que alguém propõe; "alegacao" = somente quando o próprio texto trata a afirmação como contestada, duvidosa ou boato); data (quando o FATO aconteceu, não quando foi publicado, como AAAA, AAAA-MM ou AAAA-MM-DD, só se o texto permitir saber; senão vazio) e data_prova (pedaço copiado letra por letra do trecho que mostra a data). RELAÇÕES (lista à parte): só as que um trecho afirma com clareza entre dois pontos; de e para = "n" + posição do ponto na sua lista (n1, n2…) ou "r" + número de um PONTO JÁ REGISTRADO (r12); tipo, lido "de tipo para": confirma (de reforça para com outra evidência; não vale só tratar do mesmo assunto), contradiz (afirmam coisas incompatíveis), causou (o fato de "de" levou ao fato de "para"); citacao = pedaço copiado letra por letra do trecho que mostra a relação. Na dúvida, lista vazia.' : '';
   const CAMPOS = nuvem ? {
     saberes: { type: 'array', items: { type: 'object', required: ['trecho', 'como', 'prova'], properties: { trecho: { type: 'integer' }, como: { type: 'string', enum: COMO }, prova: { type: 'string' } } } },
     categoria: { type: 'string', enum: Object.keys(TIPOS) }, data: { type: 'string' }, data_prova: { type: 'string' },
-    contradiz: { type: 'array', maxItems: 3, items: { type: 'object', required: ['ponto', 'citacao'], properties: { ponto: { type: 'integer' }, citacao: { type: 'string' } } } },
   } : {};
-  const r = await perguntar<{ pontos: any[] }>({
+  const LIGACOES = nuvem ? { relacoes: { type: 'array', maxItems: 12, items: { type: 'object', required: ['de', 'para', 'tipo', 'citacao'], properties: {
+    de: { type: 'string' }, para: { type: 'string' }, tipo: { type: 'string', enum: RELACOES_IA }, citacao: { type: 'string' } } } } } : {};
+  const r = await perguntar<{ pontos: any[]; relacoes?: any[] }>({
     papel: 'julgar', acao: 'montar pontos', casoId: c.id, tarefaId: t.id, sinal, maxTokens: nuvem ? 6000 : 700,
     sistema: `Você organiza o que foi encontrado em pontos de uma investigação. Um ponto é uma informação, fala, desmentido ou opinião com relação DIRETA com a pergunta; o que só usa palavras parecidas fica de fora (lista vazia é resposta válida).${pai ? ' Ao aprofundar, vale também tudo o que tiver relação direta com a LINHA A APROFUNDAR (contexto, antecedentes, posições).' : ''} Traga todas as linhas encontradas, sem julgar se são verdadeiras e sem separar a favor de contra. Faça um ponto para cada informação distinta: a fala principal, outras falas, a justificativa dada, o que aconteceu depois, cada reação, crítica, ressalva e posição diferente são pontos separados. Junte no mesmo ponto só os trechos que repetem a mesma informação, mesmo com palavras ou idiomas diferentes. Para cada ponto: trechos (números de todos os que o sustentam), titulo (nome curto, de 2 a 5 palavras, em português), texto (uma frase curta em português, só com o que os trechos dizem), sobre ("fato": se aconteceu ou foi dito; "ideia": opinião sobre a ideia em si), tipo (fala, informacao ou opiniao), quem (autor da fala ou opinião, só se o texto disser; senão vazio), citacao (trecho copiado letra por letra, no idioma original, ou vazio), repete (veículo ou publicação que o texto cita como fonte da informação, ou vazio), mesmo_que (número de um ponto JÁ REGISTRADO que diz exatamente a mesma coisa; se o trecho acrescenta detalhe, reação, crítica ou ressalva, é ponto novo e vale 0).${CHECAR} ${SEM_ROTULO} ${AVISO}`,
     usuario: `PERGUNTA: ${e.pergunta}\nAFIRMAÇÃO: ${e.afirmacao}${pai ? `\nLINHA A APROFUNDAR: ${pai.texto}` : ''}\n\nPONTOS JÁ REGISTRADOS:\n${existentes.slice(0, 60).map((p) => `${p.id}. ${curto(p.texto, 140)}`).join('\n') || '(nenhum)'}\n\n${
       trechos.map((x, i) => `TRECHO ${i + 1} (${siteDe(x.url)}, ${x.publicado_em?.slice(0, 10) ?? 'sem data'}, "${curto(x.titulo ?? '', 90)}"):\n<<<\n${x.texto}\n>>>`).join('\n\n')}`,
-    esquema: { type: 'object', required: ['pontos'], properties: { pontos: { type: 'array', items: {
+    esquema: { type: 'object', required: ['pontos', ...Object.keys(LIGACOES)], properties: { ...LIGACOES, pontos: { type: 'array', items: {
       type: 'object', required: ['trechos', 'titulo', 'texto', 'sobre', 'tipo', 'quem', 'citacao', 'repete', 'mesmo_que', ...Object.keys(CAMPOS)], properties: {
         ...CAMPOS,
         trechos: { type: 'array', items: { type: 'integer' } }, titulo: { type: 'string' }, texto: { type: 'string' }, sobre: { type: 'string', enum: ['fato', 'ideia'] },
@@ -294,7 +296,9 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
   });
   const teto = ramo ? (await um('select livre from casos where id=$1', [c.id]))!.livre.porCamada : 40;
   let criados = 0, somados = 0;
-  for (const p of r.pontos ?? []) {
+  const novos = new Map<string, number>(); // "n1" da resposta → número no banco
+  const registrados = new Set(existentes.map((y) => y.id as number));
+  for (const [ordem, p] of (r.pontos ?? []).entries()) {
     const seus: any[] = [...new Set((p.trechos ?? []) as number[])].map((n) => trechos[n - 1]).filter(Boolean);
     const x = seus[0];
     const texto = limpar(p.texto, 400);
@@ -319,6 +323,7 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
       if (ramo && pai && id !== pai.id && !noRamo(id)) await q('update ramos set repetidos=array_append(repetidos,$2) where id=$1 and not ($2 = any(repetidos))', [ramo, id]);
       if (citacao) await q('update pontos set citacao=coalesce(citacao,$2), quem=coalesce(quem,$3) where id=$1', [id, citacao, limpar(p.quem, 120) || null]);
     }
+    novos.set(`n${ordem + 1}`, id!);
     if (id !== pai?.id) await q('insert into fios (caso_id,de,para,relacao) values ($1,$2,$3,$$linha$$) on conflict do nothing', [c.id, id, pai?.id ?? null]);
     // Só vale o que vier com um pedaço que exista mesmo no texto lido.
     // Não passa por cima do que já está preenchido (nem do que você escolheu).
@@ -333,16 +338,21 @@ async function montarPontos(c: Caso, t: Tarefa, sinal: AbortSignal) {
       const vale = s.como === 'nao_se_sabe' || (prova.length >= 12 && conferir(prova, y.texto) !== 'nao_confere');
       if (vale) await q('update trechos set como_sabe=$2, como_prova=$3 where id=$1', [y.id, s.como, prova.slice(0, 400) || null]);
     }
-    for (const k of p.contradiz ?? []) {
-      const prova = String(k.citacao ?? '').trim();
-      if (k.ponto === id || !existentes.some((y) => y.id === k.ponto) || prova.length < 12 || !seus.some((y) => conferir(prova, y.texto) !== 'nao_confere')) continue;
-      await q('insert into contradicoes (ponto_id,outro_id,citacao) values ($1,$2,$3) on conflict do nothing', [id, k.ponto, prova.slice(0, 400)]);
-    }
     const repete = limpar(p.repete, 80);
     for (const y of seus) {
       await q('insert into apoios (ponto_id,trecho_id) values ($1,$2) on conflict do nothing', [id, y.id]);
       if (repete && !semAcento(siteDe(y.url)).includes(semAcento(repete).replace(/\s+/g, ''))) await q('update trechos set repete=$2 where id=$1', [y.id, repete]);
     }
+  }
+  const qual = (v: unknown) => {
+    const s = String(v ?? '').trim().toLowerCase(), n = Number(s.slice(1));
+    return s[0] === 'n' ? novos.get(s) : s[0] === 'r' && registrados.has(n) ? n : undefined;
+  };
+  for (const k of r.relacoes ?? []) {
+    const de = qual(k.de), para = qual(k.para), prova = String(k.citacao ?? '').trim();
+    // Só entra com os dois pontos identificados e um trecho que exista no texto lido.
+    if (!de || !para || de === para || !RELACOES_IA.includes(k.tipo) || prova.length < 12 || !trechos.some((y) => conferir(prova, y.texto) !== 'nao_confere')) continue;
+    await q('insert into relacoes (de,para,tipo,citacao) values ($1,$2,$3,$4) on conflict do nothing', [de, para, k.tipo, prova.slice(0, 400)]);
   }
   await q("update trechos set usado=true, estado='analisado' where id = any($1)", [trechos.map((x) => x.id)]);
   return `${criados} ponto(s) novo(s), ${somados} apoio(s) a pontos que já existiam, de ${trechos.length} trecho(s)`;

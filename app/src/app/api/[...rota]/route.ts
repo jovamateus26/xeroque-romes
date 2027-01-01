@@ -1,6 +1,8 @@
 import { balanco } from '../../../lib/linhas';
 import { lerFicha } from '../../../lib/ficha';
 import { TIPOS, lerData } from '../../../lib/tempo';
+import { RELACOES } from '../../../lib/relacoes';
+import { lerLimite } from '../../../lib/limite';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
 import { iniciarCaso, tarefasDoMaterial, refazer, aprofundar, ligarLivre, pararAprofundamento, pedirConclusao, pontosDoCaso, ligarPontos, soltarPontos, refazerDeducao, pedirSugestoes, limparDeducoes, pedirAgrupamento, promover, revelar } from '../../../lib/pipeline';
@@ -80,7 +82,7 @@ async function acaoTarefa(id: number, acao: string) {
   }
 }
 
-const semChave = `select id,nome,tipo,url,(chave is not null and chave<>'') as tem_chave from provedores`;
+const semChave = `select id,nome,tipo,url,por_minuto,(chave is not null and chave<>'') as tem_chave from provedores`;
 
 async function rotear(req: Request, rota: string[]): Promise<unknown> {
   const [a, b, c] = rota;
@@ -191,7 +193,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         elos: await q('select de,para from elos where caso_id=$1', [id]),
         apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, t.como_sabe, t.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
-        contradicoes: await q('select k.* from contradicoes k join pontos p on p.id=k.ponto_id where p.caso_id=$1', [id]),
+        relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
         combinacoes: await q('select * from combinacoes where caso_id=$1 order by id', [id]),
         ramos: await q('select id,ponto_id,etapa,repetidos from ramos where caso_id=$1 order by id', [id]),
         falharam: await q("select id,url,titulo,motivo,estado from fontes where caso_id=$1 and estado in ('falhou','pista') order by estado,id", [id]),
@@ -286,6 +288,24 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     return { ok: true };
   }
 
+  if (a === 'pontos' && b && c === 'relacoes' && m === 'POST') {
+    const d = await corpo(req), para = Number(d.para), desde = lerData(d.desde);
+    if (!Object.hasOwn(RELACOES, String(d.tipo)) || !Number.isInteger(para) || para === id) throw new Erro('Escolha o tipo e outro ponto.');
+    if (String(d.desde ?? '').trim() && !desde) throw new Erro('Data inválida. Use 2026, 03/2026 ou 15/03/2026.');
+    const dois = await um('select de_.caso_id from pontos de_ join pontos p on p.caso_id=de_.caso_id where de_.id=$1 and p.id=$2', [id, para]);
+    if (!dois) throw new Erro('ponto não encontrado', 404);
+    await q(`insert into relacoes (de,para,tipo,desde,criado_por) values ($1,$2,$3,$4,'voce') on conflict (de,para,tipo) do update set desde=$4`, [id, para, d.tipo, desde]);
+    await decidiu({ casoId: dois.caso_id, quem: 'voce', acao: `relacionar o ponto ${id} com o ${para}`, entrada: d });
+    return { ok: true };
+  }
+  if (a === 'relacoes' && b && (m === 'PATCH' || m === 'DELETE')) {
+    const r = await um('select r.*, p.caso_id from relacoes r join pontos p on p.id=r.de where r.id=$1', [id]);
+    if (!r) throw new Erro('relação não encontrada', 404);
+    if (m === 'DELETE') await q('delete from relacoes where id=$1', [id]);
+    else await q('update relacoes set confirmada=$2 where id=$1', [id, (await corpo(req)).confirmada === true]);
+    await decidiu({ casoId: r.caso_id, quem: 'voce', acao: `${m === 'DELETE' ? 'apagar' : 'confirmar ou desconfirmar'} a relação ${id}` });
+    return { ok: true };
+  }
   if (a === 'pontos' && c === 'aprofundar' && m === 'POST') {
     const novo = await aprofundar(id);
     return { ok: true, ja: !novo };
@@ -366,11 +386,14 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     const end = tipo === 'gemini' ? URL_GEMINI : tipo === 'ollama' ? (atual?.url ?? urlOllama()) : String(d.url ?? '').trim();
     if (!nome || !/^https?:\/\/\S+$/.test(end)) throw new Erro('Informe o nome e a URL (http...).');
     const chave = String(d.chave ?? '').trim() || null;
-    if (!b && m === 'POST') { await q('insert into provedores (nome,tipo,url,chave) values ($1,$2,$3,$4)', [nome, tipo, end, chave]); return { ok: true }; }
+    // Ausente mantém o que está salvo; vazio tira o limite.
+    const porMinuto = d.por_minuto === undefined ? atual?.por_minuto ?? null : lerLimite(d.por_minuto);
+    if (porMinuto === undefined) throw new Erro('Chamadas por minuto: um número de 1 a 1000, ou vazio para não limitar.');
+    if (!b && m === 'POST') { await q('insert into provedores (nome,tipo,url,chave,por_minuto) values ($1,$2,$3,$4,$5)', [nome, tipo, end, chave, porMinuto]); return { ok: true }; }
     if (m === 'PUT') {
       // Se a URL mudar e nenhuma chave nova vier, a antiga é apagada: ela não pode ir para outro servidor.
-      await q(`update provedores set nome=$2, chave=case when $5 then null else coalesce($4, case when url=$3 then chave end) end, url=$3 where id=$1`,
-        [id, nome, end, chave, d.apagar_chave === true]);
+      await q(`update provedores set nome=$2, chave=case when $5 then null else coalesce($4, case when url=$3 then chave end) end, url=$3, por_minuto=$6 where id=$1`,
+        [id, nome, end, chave, d.apagar_chave === true, porMinuto]);
       return { ok: true };
     }
   }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { q, um, decidiu } from './db';
+import { esperarVez, dormir } from './limite';
 
 export type Papel = 'entender' | 'julgar' | 'decidir' | 'resumir' | 'imagem';
 export type Provedor = { id: number; nome: string; tipo: 'ollama' | 'gemini' | 'openai'; url: string; chave: string | null };
@@ -20,15 +21,13 @@ const cabecalhos = (p: Provedor) => ({
 });
 
 /** O plano gratuito limita chamadas por minuto: espera o que o provedor pedir e tenta de novo. */
-async function comEspera(pedir: () => Promise<Response>, sinal: AbortSignal) {
+async function comEspera(provedorId: number, pedir: () => Promise<Response>, sinal: AbortSignal) {
   for (let i = 1; ; i++) {
+    await esperarVez(provedorId, sinal);
     const r = await pedir();
     if (r.status !== 429 || i > 3) return r;
     const s = Math.min(90, Number(r.headers.get('retry-after')) || 20 * i);
-    await new Promise<void>((ok, falha) => {
-      const t = setTimeout(ok, s * 1000);
-      sinal.addEventListener('abort', () => { clearTimeout(t); falha(sinal.reason); }, { once: true });
-    });
+    await dormir(s * 1000, sinal);
   }
 }
 
@@ -51,7 +50,7 @@ async function chamar(p: Provedor, modelo: string, o: Pedido, temperatura: numbe
     ? [{ type: 'text', text: o.usuario },
        { type: 'image_url', image_url: { url: `data:${o.mime ?? 'image/png'};base64,${o.imagem.toString('base64')}` } }]
     : o.usuario;
-  const pedir = (comFormato: boolean) => comEspera(() => fetch(`${base(p)}/chat/completions`, {
+  const pedir = (comFormato: boolean) => comEspera(p.id, () => fetch(`${base(p)}/chat/completions`, {
     method: 'POST', headers: cabecalhos(p), signal: sinal,
     body: JSON.stringify({
       model: modelo, temperature: temperatura,

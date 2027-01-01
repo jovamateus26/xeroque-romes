@@ -4,12 +4,13 @@ import type { ReactNode } from 'react';
 import { api, fazer, Link_ } from './base';
 import { arrumar, siteDe, usados, type PontoB } from '../../lib/linhas';
 import { TIPOS, dataPorExtenso } from '../../lib/tempo';
+import { RELACOES } from '../../lib/relacoes';
 import { checar, COMO_SABE, CONTEUDO, FONTE } from '../../lib/checagem';
 
 export type Ponto = PontoB & {
   camada: number; texto: string; titulo: string | null; sobre: string; citacao: string | null; apoios: any[];
   leituras: { titulo: string; texto: string }[] | null; leitura: number; pos: { x: number; y: number } | null; criado_por: string; aberto: boolean; repete: boolean; sob: number | null; caso_id: number;
-  categoria: string | null; data_fato: string | null; data_prova: string | null; nota_fonte: string | null; nota_conteudo: number | null; contradiz: { id: number; citacao: string }[];
+  categoria: string | null; data_fato: string | null; data_prova: string | null; nota_fonte: string | null; nota_conteudo: number | null; contradiz: { id: number; citacao: string }[]; relacoes: { id: number; de: number; para: number; tipo: string; citacao: string | null; desde: string | null; confirmada: boolean; criado_por: string }[];
   linha: number | null; e_linha: boolean; linhaDe: number | null; membros: number[]; guardados: number; abriveis: number; oculto: boolean; cortado: boolean;
 };
 
@@ -17,8 +18,9 @@ export function montarPontos(dados: any): Ponto[] {
   return arrumar(dados.pontos.map((p: any) => ({
     ...p, apoios: dados.apoios.filter((a: any) => a.ponto_id === p.id),
     bases: dados.elos.filter((e: any) => e.para === p.id).map((e: any) => e.de),
-    contradiz: (dados.contradicoes ?? []).flatMap((k: any) => k.ponto_id === p.id ? [{ id: k.outro_id, citacao: k.citacao }]
-      : k.outro_id === p.id ? [{ id: k.ponto_id, citacao: k.citacao }] : []),
+    relacoes: (dados.relacoes ?? []).filter((r: any) => r.de === p.id || r.para === p.id),
+    contradiz: (dados.relacoes ?? []).flatMap((r: any) => r.tipo !== 'contradiz' ? [] : r.de === p.id ? [{ id: r.para, citacao: r.citacao }]
+      : r.para === p.id ? [{ id: r.de, citacao: r.citacao }] : []),
   }))) as any;
 }
 
@@ -75,6 +77,7 @@ export function CartaoPonto({ p, todos, busca, recarregar, escolher, fechar }: {
       {busca && busca.etapa !== 'fim' && <p className="miudo">Aprofundando…</p>}
       {repetidos.length > 0 && <div className="miudo">A última busca também achou o que já estava em outro ponto (não foi duplicado):
         {repetidos.map((x) => <div key={x.id} className="base"><button className="elo" onClick={() => { if (x.oculto) fazer(() => api(`pontos/${x.id}`, 'PATCH', { revelar: true }), recarregar); escolher(x.id); }}>{nomeDe(x)}</button></div>)}</div>}
+      {!grupo && <Relacoes p={p} todos={todos} recarregar={recarregar} escolher={escolher} />}
       {!deducao && !grupo && p.apoios.length > 0 && <Checagem p={p} todos={todos} mudar={mudar} escolher={escolher} />}
       <div className="acoes">
         {(p.leituras?.length ?? 0) > 1 && <button onClick={() => mudar({ leitura: p.leitura ? 0 : 1 })}>◐ ler de outro jeito</button>}
@@ -107,7 +110,7 @@ function Checagem({ p, todos, mudar, escolher }: { p: Ponto; todos: Ponto[]; mud
       <p className="miudo">{c.fontes} fonte(s) independente(s){c.primeira ? ` · mais antiga: ${c.primeira}` : ''}{c.autores.length ? ` · autor: ${c.autores.slice(0, 3).join(', ')}` : ''}</p>
       {(p.apoios as any[]).filter((a) => a.como_sabe).map((a) => <p key={a.trecho_id} className="miudo"><strong>{siteDe(a.url)}</strong> {COMO_SABE[a.como_sabe]}{a.como_prova ? <>: <i>“{a.como_prova}”</i></> : null}</p>)}
       {c.alertas.map((x) => <p key={x} className="alerta">{x}</p>)}
-      {contra.map((k) => <p key={k.id} className="alerta">Contradiz <button className="elo" onClick={() => escolher(k.id)}>{nomeDe(k.outro!)}</button>: <i>“{k.citacao}”</i></p>)}
+      {contra.map((k) => <p key={k.id} className="alerta">Contradiz <button className="elo" onClick={() => escolher(k.id)}>{nomeDe(k.outro!)}</button>: {k.citacao ? <i>“{k.citacao}”</i> : 'marcado por você'}</p>)}
       <p className="miudo">Sugestão para o conteúdo: <strong>{nota}, {CONTEUDO[nota]}</strong> ({motivo}).{' '}
         {p.nota_conteudo !== nota && <button className="elo" onClick={() => mudar({ nota_conteudo: nota })}>aceitar</button>}</p>
       <label className="miudo">Fonte{' '}
@@ -116,6 +119,30 @@ function Checagem({ p, todos, mudar, escolher }: { p: Ponto; todos: Ponto[]; mud
       <label className="miudo">Conteúdo{' '}
         <select value={p.nota_conteudo ?? 6} onChange={(e) => mudar({ nota_conteudo: Number(e.target.value) })}>
           {Object.entries(CONTEUDO).map(([k, v]) => <option key={k} value={k}>{k}: {v}</option>)}</select></label>
+    </details>
+  );
+}
+
+function Relacoes({ p, todos, recarregar, escolher }: { p: Ponto; todos: Ponto[]; recarregar: () => void; escolher: (id: number) => void }) {
+  const outros = todos.filter((x) => x.id !== p.id && x.tipo !== 'linha' && x.tipo !== 'deducao' && x.estado !== 'descartado');
+  const nome = (id: number) => { const x = todos.find((y) => y.id === id); return id === p.id ? 'este ponto'
+    : x ? <button type="button" className="elo" onClick={() => { if (x.oculto) fazer(() => api(`pontos/${x.id}`, 'PATCH', { revelar: true }), recarregar); escolher(x.id); }}>{nomeDe(x)}</button> : '?'; };
+  return (
+    <details open={p.relacoes.length > 0}>
+      <summary>{p.relacoes.length} relação(ões)</summary>
+      {p.relacoes.map((r) => <div key={r.id} className="miudo">
+        {nome(r.de)} <strong>{RELACOES[r.tipo] ?? r.tipo}</strong> {nome(r.para)}{r.desde ? ` (desde ${dataPorExtenso(r.desde)})` : ''}
+        {r.citacao && <> <i>“{r.citacao}”</i></>}{r.criado_por === 'ia' ? ' · sugerida pela IA' : ''}
+        <button type="button" className="elo" onClick={() => fazer(() => api(`relacoes/${r.id}`, 'PATCH', { confirmada: !r.confirmada }), recarregar)}>{r.confirmada ? 'desconfirmar' : 'confirmar'}</button>
+        <button type="button" className="elo" onClick={() => fazer(() => api(`relacoes/${r.id}`, 'DELETE'), recarregar)}>apagar</button>
+      </div>)}
+      <form className="miudo" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; fazer(() => api(`pontos/${p.id}/relacoes`, 'POST', Object.fromEntries(new FormData(f))), () => { f.reset(); recarregar(); }); }}>
+        Este ponto{' '}
+        <select name="tipo" aria-label="Tipo de relação">{Object.entries(RELACOES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>{' '}
+        <select name="para" aria-label="Outro ponto" required defaultValue=""><option value="" disabled>escolha o ponto…</option>{outros.map((x) => <option key={x.id} value={x.id}>{nomeDe(x)}</option>)}</select>{' '}
+        <input name="desde" aria-label="Desde quando" placeholder="desde (opcional)" />
+        <button>Relacionar</button>
+      </form>
     </details>
   );
 }

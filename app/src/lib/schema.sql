@@ -202,10 +202,19 @@ alter table trechos add column if not exists como_sabe text;
 alter table trechos add column if not exists como_prova text;
 alter table pontos add column if not exists nota_fonte text check (nota_fonte in ('A','B','C','D','E','F'));
 alter table pontos add column if not exists nota_conteudo int check (nota_conteudo between 1 and 6);
-create table if not exists contradicoes (
-  ponto_id int not null references pontos(id) on delete cascade, outro_id int not null references pontos(id) on delete cascade,
-  citacao text not null, primary key (ponto_id, outro_id)
+
+-- relações entre pontos (a contradição é um dos tipos)
+create table if not exists relacoes (
+  id serial primary key, de int not null references pontos(id) on delete cascade, para int not null references pontos(id) on delete cascade,
+  tipo text not null, citacao text, desde text, confirmada boolean not null default false, criado_por text not null default 'ia',
+  unique (de, para, tipo)
 );
+do $$ begin
+  if to_regclass('contradicoes') is not null then
+    insert into relacoes (de,para,tipo,citacao) select ponto_id,outro_id,'contradiz',citacao from contradicoes on conflict do nothing;
+    drop table contradicoes;
+  end if;
+end $$;
 
 -- ficha do caso
 alter table casos add column if not exists ficha jsonb;
@@ -214,3 +223,11 @@ alter table casos add column if not exists ficha jsonb;
 alter table pontos add column if not exists categoria text;
 alter table pontos add column if not exists data_fato text;
 alter table pontos add column if not exists data_prova text;
+
+-- chamadas por minuto de cada provedor (vazio = sem limite). Os gratuitos começam em 30, só na primeira vez.
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_name='provedores' and column_name='por_minuto') then
+    alter table provedores add column por_minuto int, add column proxima_vaga timestamptz;
+    update provedores set por_minuto=30 where tipo='gemini' or url like 'https://integrate.api.nvidia.com/%';
+  end if;
+end $$;
