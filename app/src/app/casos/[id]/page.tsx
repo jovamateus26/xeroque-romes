@@ -96,7 +96,7 @@ function Ajuda({ id, verDesc, setVerDesc, recarregar }: any) {
   return (
     <>
       <ul>
-        <li>Post-it azul é uma <b>linha</b> (assunto); amarelo é uma informação com fonte. Polaroide é pessoa ou empresa.</li>
+        <li><b>Post-it</b> é resumo da IA (azul: assunto). <b>Recorte de jornal</b> é notícia ou página; <b>pasta</b> é documento. Polaroide é pessoa ou empresa.</li>
         <li>Cada ponto tem um fio só, para de onde nasceu. <b>+N</b> abre o ramo; <b>−</b> fecha. Fechado continua contando.</li>
         <li><b>Desligar</b> um ponto tira da conclusão ele e tudo o que nasceu dele.</li>
         <li>Arraste uma <b>informação sobre uma linha</b> para mudá-la de linha.</li>

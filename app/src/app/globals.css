@@ -58,8 +58,12 @@ details summary { cursor:pointer; color:var(--fraco); font-size:13px; }
 .no .corpo-no { transition:transform .2s ease, opacity .3s; animation:surge .5s ease both; }
 .no:hover .corpo-no, .no.aceso .corpo-no { transform:scale(1.08); } .no.alvo .corpo-no { transform:scale(1.18); }
 .no.nota .folha { fill:#fbe983; } .no.assunto .folha { fill:#a9dcec; } .no.ficha .folha { fill:#fbfaf3; } .no.lilas .folha { fill:#dccbf5; } .no .meia { fill:#dccbf5; opacity:.8; }
+.no.recorte .folha { fill:#ece7da; } .no.pasta .folha { fill:#d9a860; stroke:#8a6230; stroke-width:1.5; }
+.tabuleiro .no .manchete { font-weight:700; font-size:17.5px; } .tabuleiro .no.recorte .manchete { font-family:"Old Standard TT",Georgia,"Noto Serif",serif; }
+.tabuleiro .no .topo { font-size:11px; text-transform:uppercase; fill:#5a544a; } .no .regua { stroke:#5a544a; stroke-width:1; }
+.tabuleiro .no .resumo { font-size:15px; }
 .no.confirmado .folha { stroke:#2e7d4f; stroke-width:2; }
-.no.conclusao .folha { fill:#e6c079; stroke:#8a1c1c; stroke-width:3; } .tabuleiro .no .carimbo { font-size:28px; font-weight:700; letter-spacing:2px; fill:#8a1c1c; }
+.no.conclusao .folha { fill:#e6c079; stroke:#8a1c1c; stroke-width:3; } .tabuleiro .no .carimbo { font-size:25px; font-weight:700; letter-spacing:2px; fill:#8a1c1c; }
 .no.desligado { opacity:.45; } .no.descartado { opacity:.25; } .no.conclusao.antiga { filter:saturate(.5); }
 .no.pensando .corpo-no { animation:pulsa 1s infinite; }
 @keyframes surge { from { opacity:0; transform:scale(.6); } }
