@@ -2,6 +2,12 @@
 /** Ficha da pessoa: foto, onde aparece, juntar nomes repetidos e ocultar. */
 import { api, fazer, hora, Link_ } from './base';
 import { nomeDe, type Ponto } from './pontos';
+import { siteDe } from '../../lib/linhas';
+import { aparece, chaveNome } from '../../lib/pessoas';
+import { VINCULOS } from '../../lib/relacoes';
+import { dataPorExtenso } from '../../lib/tempo';
+
+export type Vinculo = { id: number; de: number; para: number; tipo: string; ponto_id: number };
 
 export type Pessoa = {
   id: number; nome: string; apelidos: string[]; oculta: boolean; pos: { x: number; y: number } | null;
@@ -11,8 +17,12 @@ export type Pessoa = {
 };
 export const urlFoto = (p: { banco_id: number | null; foto: string | null }) => `/api/banco/${p.banco_id}/foto?v=${p.foto}`;
 
-export function CartaoPessoa({ p, outras, pontos, recarregar, escolher, fechar }: {
-  p: Pessoa; outras: Pessoa[]; pontos: Ponto[]; recarregar: () => void; escolher: (id: number) => void; fechar: () => void;
+/** Onde está escrito: uma ligação por página, com o link. */
+const Fontes = ({ apoios }: { apoios: any[] }) => <>{[...new Map(apoios.map((a) => [a.url, a])).values()].map((a) =>
+  /^https?:/.test(a.url) ? <a key={a.url} href={a.url} target="_blank" rel="noreferrer noopener">{siteDe(a.url)}{a.publicado_em ? ` (${String(a.publicado_em).slice(0, 10)})` : ''} </a> : <span key={a.url}>material seu </span>)}</>;
+
+export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, escolher, fechar }: {
+  p: Pessoa; outras: Pessoa[]; vinculos: Vinculo[]; todos: Ponto[]; pontos: Ponto[]; recarregar: () => void; escolher: (id: number) => void; fechar: () => void;
 }) {
   const enviar = (a?: File) => {
     if (!a) return;
@@ -21,6 +31,12 @@ export function CartaoPessoa({ p, outras, pontos, recarregar, escolher, fechar }
     fazer(() => api(`pessoas/${p.id}/foto`, 'POST', f), recarregar);
   };
   const mandar = (acao: 'vincular' | 'recusar', banco: number) => fazer(() => api(`pessoas/${p.id}/${acao}`, 'POST', { banco }), recarregar);
+  const disse = pontos.filter((x) => x.quem && p.apelidos.includes(chaveNome(x.quem)));
+  const juntos = outras.filter((o) => !o.oculta).map((o) => ({ o, n: pontos.filter((x) => aparece(o.apelidos, x)).length })).filter((x) => x.n);
+  const ligacoes = vinculos.filter((v) => v.de === p.id || v.para === p.id)
+    .map((v) => ({ v, ponto: todos.find((x) => x.id === v.ponto_id && x.estado !== 'descartado') })).filter((x) => x.ponto);
+  const nome = (id: number) => (id === p.id ? p.nome : outras.find((o) => o.id === id)?.nome ?? '?');
+  const comFonte = pontos.filter((x) => x.apoios.length);
   return (
     <div className="cartao ficha-pessoa">
       <div className="linha"><strong>{p.nome}</strong><button className="fim" onClick={fechar}>✕</button></div>
@@ -48,6 +64,28 @@ export function CartaoPessoa({ p, outras, pontos, recarregar, escolher, fechar }
       {!p.foto && !p.sugestao && !p.candidata_info && <div><small>{p.busca_erro ? `A busca falhou: ${p.busca_erro}` : p.buscada_em ? `Sem foto pública. Última busca: ${hora(p.buscada_em)}; tenta de novo amanhã.` : 'Na fila para buscar.'}</small>
         <button onClick={() => fazer(() => api(`pessoas/${p.id}/buscar`, 'POST'), recarregar)}>Buscar agora</button></div>}
       <label>{p.foto ? 'Trocar a foto' : 'Enviar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => enviar(e.target.files?.[0])} /></label>
+      {disse.length > 0 && <>
+        <h3>O que disse</h3>
+        {disse.map((x) => <div key={x.id} className="dito">
+          <button className="elo" onClick={() => escolher(x.id)}>{nomeDe(x)}</button>
+          <div>{x.citacao ? <i>“{x.citacao}”</i> : x.texto}</div>
+          <small>{x.data_fato ? `${dataPorExtenso(x.data_fato)} · ` : ''}<Fontes apoios={x.apoios} />{x.quem_confirmado ? '' : '· autoria a confirmar'}</small>
+        </div>)}
+      </>}
+      <h3>Ligações</h3>
+      {ligacoes.map(({ v, ponto }) => <div key={v.id} className="dito">
+        <div>{nome(v.de)} <strong>{VINCULOS[v.tipo] ?? v.tipo}</strong> {nome(v.para)}</div>
+        <small>fonte: <button className="elo" onClick={() => escolher(ponto!.id)}>{nomeDe(ponto!)}</button> · <Fontes apoios={ponto!.apoios} /></small>
+        <button className="elo" onClick={() => fazer(() => api(`vinculos/${v.id}`, 'DELETE'), recarregar)}>apagar</button>
+      </div>)}
+      {outras.length > 0 && comFonte.length > 0 ? <form onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; fazer(() => api(`pessoas/${p.id}/vinculos`, 'POST', Object.fromEntries(new FormData(f))), () => { f.reset(); recarregar(); }); }}>
+        <div>{p.nome}{' '}
+          <select name="tipo" aria-label="Tipo de ligação">{Object.entries(VINCULOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>{' '}
+          <select name="para" aria-label="Outra pessoa" required><option value="">quem?</option>{outras.filter((o) => !o.oculta).map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
+        <select name="ponto" aria-label="Ponto que serve de fonte" required><option value="">onde está escrito?</option>{comFonte.map((x) => <option key={x.id} value={x.id}>{nomeDe(x)}</option>)}</select>
+        <button>Ligar</button>
+      </form> : <small>Para ligar, é preciso outra pessoa no caso e um ponto com fonte em que esta apareça.</small>}
+      {juntos.length > 0 && <div><small>Citados nos mesmos pontos (menção, não é ligação): {juntos.map((x) => `${x.o.nome} (${x.n})`).join(', ')}</small></div>}
       <h3>Aparece em {pontos.length} ponto(s)</h3>
       {pontos.map((x) => <button key={x.id} className="item-pista" onClick={() => escolher(x.id)}><strong>{nomeDe(x)}</strong><small>{x.texto}</small></button>)}
       {outras.length > 0 && <label>É a mesma pessoa que

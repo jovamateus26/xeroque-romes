@@ -1,7 +1,7 @@
 import { balanco } from '../../../lib/linhas';
 import { lerFicha } from '../../../lib/ficha';
 import { TIPOS, lerData } from '../../../lib/tempo';
-import { RELACOES } from '../../../lib/relacoes';
+import { RELACOES, VINCULOS } from '../../../lib/relacoes';
 import { cifrar } from '../../../lib/segredo';
 import { DIAS, bloqueadoPor, confere, contarErro, cookie, lerCookie, novoToken, resumir, resumoToken, senhaServe, zerarErros } from '../../../lib/senha';
 import { lerLimite } from '../../../lib/limite';
@@ -189,6 +189,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         apoios: await q(`select a.ponto_id, t.texto, t.repete, a.como_sabe, f.autor, f.url, f.publicado_em, t.captura_id
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
         relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
+        vinculos: await q('select v.* from vinculos v join pessoas p on p.id=v.de where p.caso_id=$1 order by v.id', [id]),
         falharam: await q("select url,titulo,motivo from fontes where caso_id=$1 and estado in ('falhou','pista') order by id", [id]),
         modelos: (await q('select distinct modelo from decisoes where caso_id=$1 and modelo is not null order by 1', [id])).map((x) => x.modelo),
       });
@@ -221,6 +222,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, a.como_sabe, a.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id, x.ferramenta, x.url_final, x.print_em
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
         relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
+        vinculos: await q('select v.* from vinculos v join pessoas p on p.id=v.de where p.caso_id=$1 order by v.id', [id]),
         combinacoes: await q('select * from combinacoes where caso_id=$1 order by id', [id]),
         ramos: await q('select id,ponto_id,etapa,repetidos from ramos where caso_id=$1 order by id', [id]),
         falharam: await q("select id,url,titulo,motivo,estado from fontes where caso_id=$1 and estado in ('falhou','pista') order by estado,id", [id]),
@@ -272,11 +274,25 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
     if (c === 'recusar' && m === 'POST') { await recusar(id, Number((await corpo(req)).banco)); return { ok: true }; }
     if (c === 'buscar' && m === 'POST') { await pedirBusca(id); return { ok: true }; }
+    if (c === 'vinculos' && m === 'POST') {
+      const d = await corpo(req), para = Number(d.para), ponto = Number(d.ponto);
+      if (!Object.hasOwn(VINCULOS, String(d.tipo)) || !Number.isInteger(para) || !Number.isInteger(ponto) || para === id) throw new Erro('Escolha o tipo, a outra pessoa e a fonte.');
+      const vale = await um(`select 1 from pessoas x join pontos p on p.caso_id=x.caso_id where x.id=$1 and x.caso_id=$2 and p.id=$3
+        and exists (select 1 from apoios where ponto_id=p.id)`, [para, p.caso_id, ponto]);
+      if (!vale) throw new Erro('A ligação precisa de um ponto deste caso que tenha fonte.');
+      await q('insert into vinculos (de,para,tipo,ponto_id) values ($1,$2,$3,$4) on conflict do nothing', [id, para, d.tipo, ponto]);
+      await decidiu({ casoId: p.caso_id, quem: 'voce', acao: `ligar a pessoa ${id} à ${para}`, entrada: d });
+      return { ok: true };
+    }
     if (c === 'juntar' && m === 'POST') {
       const alvo = Number((await corpo(req)).em);
       // shortcut: juntar não tem volta; guardar os apelidos de origem se alguém precisar separar.
       const x = alvo !== id && await um('update pessoas set apelidos=apelidos||$3 where id=$1 and caso_id=$2 returning id', [alvo, p.caso_id, p.apelidos]);
       if (!x) throw new Erro('escolha outra pessoa do mesmo caso');
+      // As ligações vão junto para quem fica.
+      await q(`insert into vinculos (de,para,tipo,ponto_id)
+        select case when de=$1 then $2 else de end, case when para=$1 then $2 else para end, tipo, ponto_id from vinculos
+        where (de=$1 and para<>$2) or (para=$1 and de<>$2) on conflict do nothing`, [id, alvo]);
       await q('delete from pessoas where id=$1', [id]);
       return { ok: true };
     }
@@ -286,6 +302,13 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) await q('update pessoas set pos=$2 where id=$1', [id, JSON.stringify({ x: Math.round(d.pos.x), y: Math.round(d.pos.y) })]);
       return { ok: true };
     }
+  }
+
+  if (a === 'vinculos' && b && m === 'DELETE') {
+    const v = await um('delete from vinculos v using pessoas p where v.id=$1 and p.id=v.de returning p.caso_id', [id]);
+    if (!v) throw new Erro('ligação não encontrada', 404);
+    await decidiu({ casoId: v.caso_id, quem: 'voce', acao: `apagar a ligação entre pessoas ${id}` });
+    return { ok: true };
   }
 
   if (a === 'capturas' && b && c === 'print') {

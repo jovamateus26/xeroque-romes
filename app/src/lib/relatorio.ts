@@ -4,7 +4,8 @@ import { FONTE, CONTEUDO, checar, confirmado } from './checagem';
 import { PERFIS, CAMPOS_FICHA } from './ficha';
 import { usados } from './linhas';
 import { TIPOS, dataPorExtenso, linhaDoTempo } from './tempo';
-import { RELACOES } from './relacoes';
+import { RELACOES, VINCULOS } from './relacoes';
+import { chaveNome } from './pessoas';
 
 export const sha256 = (dado: string | Uint8Array) => createHash('sha256').update(dado).digest('hex');
 
@@ -13,7 +14,7 @@ const quando = (d: unknown) => (d ? `${new Date(d as string).toISOString().slice
 const endereco = (u: string) => (/^https?:\/\//i.test(u) ? `<a href="${esc(u)}" rel="noreferrer noopener">${esc(u)}</a>` : esc(u));
 
 export type Dados = {
-  caso: any; pontos: any[]; apoios: any[]; relacoes: any[]; pessoas: { nome: string }[];
+  caso: any; pontos: any[]; apoios: any[]; relacoes: any[]; vinculos?: any[]; pessoas: { id?: number; nome: string; apelidos?: string[] }[];
   capturas: any[]; falharam: any[]; modelos: string[]; geradoEm: Date;
 };
 
@@ -25,6 +26,14 @@ export function montarRelatorio(d: Dados) {
   const vivos = d.pontos.filter((p) => p.tipo !== 'linha' && p.estado !== 'descartado');
   const nome = (id: number) => `#${id}${porId.get(id)?.titulo ? ` ${porId.get(id).titulo}` : ''}`;
   const seusApoios = (id: number) => d.apoios.filter((a) => a.ponto_id === id);
+  const refs = (id: number) => [...new Set(seusApoios(id).map((a) => anexo.get(a.captura_id)).filter(Boolean))].map((n) => `<a href="#a${n}">[A${n}]</a>`).join(' ');
+  const pessoa = (x: Dados['pessoas'][number]) => {
+    const ditos = vivos.filter((p) => p.quem && x.apelidos?.includes(chaveNome(p.quem)));
+    return esc(x.nome) + (ditos.length ? lista(ditos.map((p) => `${p.citacao ? `“${esc(p.citacao)}”` : esc(p.texto)}${p.data_fato ? ` (${dataPorExtenso(p.data_fato)})` : ''} ${esc(nome(p.id))} ${refs(p.id)}`)) : '');
+  };
+  const gente = new Map(d.pessoas.map((p) => [p.id, p.nome]));
+  const ligacoes = (d.vinculos ?? []).filter((v) => gente.has(v.de) && gente.has(v.para) && vivos.some((p) => p.id === v.ponto_id))
+    .map((v) => `${esc(gente.get(v.de))} <b>${esc(VINCULOS[v.tipo] ?? v.tipo)}</b> ${esc(gente.get(v.para))} — fonte: ${esc(nome(v.ponto_id))} ${refs(v.ponto_id)} · ${confirmado(v.ponto_id, d.pontos, conta) ? 'confirmada' : 'não confirmada'}`);
   const secao = (titulo: string, corpo: string) => `<h2>${titulo}</h2>${corpo || '<p class="v">Nada registrado.</p>'}`;
   const lista = (itens: string[]) => (itens.length ? `<ul>${itens.map((i) => `<li>${i}</li>`).join('')}</ul>` : '');
 
@@ -80,7 +89,7 @@ ${secao('6. Alegações e opiniões', alegacoes.map(ponto).join(''))}
 ${secao('7. Inferências e hipóteses', [...dedu, ...hipoteses].map(ponto).join(''))}
 ${secao('8. Linha do tempo', lista(tempo.anos.flatMap((a) => a.itens).map((p) => `${dataPorExtenso(p.data_fato!)}: ${esc(nome(p.id))}`)))}
 ${secao('9. Relações entre pontos', lista(d.relacoes.filter((r) => porId.has(r.de) && porId.has(r.para)).map((r) => `${esc(nome(r.de))} <b>${esc(RELACOES[r.tipo] ?? r.tipo)}</b> ${esc(nome(r.para))} — ${r.confirmada ? 'confirmada' : 'não confirmada'}${r.citacao ? ` <i>“${esc(r.citacao)}”</i>` : ''}`)))}
-${secao('10. Pessoas citadas', lista(d.pessoas.map((p) => esc(p.nome))))}
+${secao('10. Pessoas citadas', lista(d.pessoas.map(pessoa)) + (ligacoes.length ? `<h3>Ligações entre pessoas</h3>${lista(ligacoes)}` : ''))}
 ${secao('11. Lacunas e incertezas', lista(lacunas))}
 ${secao('12. Legenda das notas', `<p>Fonte: ${Object.entries(FONTE).map(([k, v]) => `${k} = ${esc(v)}`).join('; ')}.<br>Conteúdo: ${Object.entries(CONTEUDO).map(([k, v]) => `${k} = ${esc(v)}`).join('; ')}.</p>`)}
 ${secao('Anexo: páginas coletadas', d.capturas.length ? `<table><tr><th>Nº</th><th>Página</th><th>Coletada em</th><th>SHA-256</th></tr>${d.capturas.map((c, i) => `<tr id="a${i + 1}"><td>A${i + 1}</td><td>${esc(c.titulo)}<br>${endereco(c.url_final)}</td><td>${quando(c.capturado_em)}</td><td>texto lido: <code>${c.hash}</code>${sha256(c.texto) === c.hash ? '' : ' <b>NÃO CONFERE com o texto guardado</b>'}${c.original_sha ? `<br>arquivo original: <code>${c.original_sha}</code>` : ''}${c.print_hash ? `<br>print (${quando(c.print_em)}): <code>${c.print_hash}</code>` : ''}</td></tr>`).join('')}</table>` : '')}

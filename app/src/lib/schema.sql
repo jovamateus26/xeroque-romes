@@ -254,3 +254,10 @@ create table if not exists relatorios (
 
 -- sessões abertas (guarda só o resumo do token do cookie)
 create table if not exists sessoes (token text primary key, expira timestamptz not null);
+
+-- ligação entre duas pessoas: só existe presa a um ponto, que é quem traz a fonte
+create table if not exists vinculos (
+  id serial primary key, de int not null references pessoas(id) on delete cascade, para int not null references pessoas(id) on delete cascade,
+  tipo text not null, ponto_id int not null references pontos(id) on delete cascade,
+  unique (de, para, tipo, ponto_id), check (de <> para)
+);
