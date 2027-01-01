@@ -234,3 +234,9 @@ end $$;
 
 -- pessoas citadas pelo nome em cada ponto (quem escreveu ou falou fica em "quem")
 alter table pontos add column if not exists citados text[];
+
+-- relatórios gerados: o arquivo fica como saiu, com o SHA-256 dele
+create table if not exists relatorios (
+  id serial primary key, caso_id int not null references casos(id) on delete cascade,
+  sha256 text not null, html text not null, criado_em timestamptz not null default now()
+);

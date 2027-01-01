@@ -10,7 +10,7 @@ import { PERFIS } from '../../../lib/ficha';
 import { TIPOS, dataPorExtenso, linhaDoTempo } from '../../../lib/tempo';
 
 const ETAPAS: Record<string, string> = { entender: 'entendendo o pedido', buscar: 'buscando', triar: 'escolhendo o que abrir', buscar2: 'buscando a origem', triar2: 'escolhendo o que abrir', ler: 'lendo as páginas', ler2: 'lendo as páginas', montar: 'montando os pontos', fim: 'trabalhando' };
-const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['l', 'L', 'Linha do tempo'], ['e', 'E', 'Entendimento'], ['f', 'F', 'Ficha'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
+const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['l', 'L', 'Linha do tempo'], ['e', 'E', 'Entendimento'], ['f', 'F', 'Ficha'], ['d', 'D', 'Decisões'], ['r', 'R', 'Relatório'], ['F1', 'F1', 'Ajuda']];
 
 export default function PaginaCaso() {
   const { id } = useParams<{ id: string }>();
@@ -104,6 +104,7 @@ export default function PaginaCaso() {
         {painel === 'Tarefas' && <Tarefas id={id} />}
         {painel === 'Entendimento' && <Entendimento key={`${id}-${caso.versao}-${caso.entendimento ? 1 : 0}`} id={id} caso={caso} recarregar={recarregar} />}
         {painel === 'Decisões' && <Decisoes id={id} />}
+        {painel === 'Relatório' && <Relatorios id={id} />}
         {painel === 'Ficha' && <form key={id} className="cartao" onSubmit={(e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.currentTarget)); fazer(() => api(`casos/${id}/ficha`, 'PUT', d), () => { recarregar(); setPainel(null); }); }}>
           <CamposFicha ficha={caso.ficha} />
           <button className="primario">Salvar ficha</button>
@@ -257,4 +258,18 @@ function Decisoes({ id }: { id: string }) {
       ))}
     </>
   );
+}
+
+function Relatorios({ id }: { id: string }) {
+  const { dados, erro, recarregar } = useDados(`casos/${id}/relatorios`, 30000);
+  return (<>
+    <p><small>Um arquivo HTML com o que está no caso agora (para PDF: abra e mande imprimir). Notas, ficha e relações entram como estão, então revise antes. Ele tem nomes e dados de pessoas: cuide de quem recebe.</small></p>
+    <p><button className="primario" onClick={() => fazer(() => api(`casos/${id}/relatorios`, 'POST'), recarregar)}>Gerar relatório</button></p>
+    {erro && <p className="erro">{erro}</p>}
+    {dados?.map((r: any) => <div key={r.id} className="cartao">
+      <a href={`/api/relatorios/${r.id}`} download>Baixar relatório de {new Date(r.criado_em).toLocaleString('pt-BR')}</a>
+      <p><small>SHA-256: <code style={{ wordBreak: 'break-all' }}>{r.sha256}</code></small></p>
+    </div>)}
+    {dados && dados.length > 0 && <p><small>Para conferir um arquivo: <code>sha256sum nome-do-arquivo.html</code> deve dar o mesmo código.</small></p>}
+  </>);
 }

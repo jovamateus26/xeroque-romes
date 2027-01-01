@@ -3,6 +3,8 @@ import { lerFicha } from '../../../lib/ficha';
 import { TIPOS, lerData } from '../../../lib/tempo';
 import { RELACOES } from '../../../lib/relacoes';
 import { lerLimite } from '../../../lib/limite';
+import { gunzipSync } from 'node:zlib';
+import { montarRelatorio, sha256 } from '../../../lib/relatorio';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
 import { iniciarCaso, tarefasDoMaterial, refazer, aprofundar, ligarLivre, pararAprofundamento, pedirConclusao, pontosDoCaso, ligarPontos, soltarPontos, refazerDeducao, pedirSugestoes, limparDeducoes, pedirAgrupamento, promover, revelar } from '../../../lib/pipeline';
@@ -169,6 +171,26 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       }
       return { adicionados: n };
     }
+    if (c === 'relatorios' && m === 'GET')
+      return q('select id,sha256,criado_em from relatorios where caso_id=$1 order by id desc', [id]);
+    if (c === 'relatorios' && m === 'POST') {
+      const caso = await um('select * from casos where id=$1', [id]);
+      if (!caso) throw new Erro('caso não encontrado', 404);
+      const capturas = await q(`select x.id,x.url_final,x.capturado_em,x.hash,x.ferramenta,x.texto,x.original,f.titulo from capturas x
+        join fontes f on f.id=x.fonte_id where x.caso_id=$1 order by x.id`, [id]);
+      const html = montarRelatorio({
+        caso: { ...caso, consultas: (await q('select distinct consulta from fontes where caso_id=$1 and consulta is not null order by 1', [id])).map((x) => x.consulta) }, capturas: capturas.map((x) => ({ ...x, original: undefined, original_sha: x.original ? sha256(gunzipSync(x.original)) : null })),
+        pontos: await pontosDoCaso(id), pessoas: (await pessoasDoCaso(id)).filter((p: any) => !p.oculta) as any, geradoEm: new Date(),
+        apoios: await q(`select a.ponto_id, t.texto, t.repete, t.como_sabe, f.autor, f.url, f.publicado_em, t.captura_id
+          from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
+        relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
+        falharam: await q("select url,titulo,motivo from fontes where caso_id=$1 and estado in ('falhou','pista') order by id", [id]),
+        modelos: (await q('select distinct modelo from decisoes where caso_id=$1 and modelo is not null order by 1', [id])).map((x) => x.modelo),
+      });
+      const r = await um('insert into relatorios (caso_id,sha256,html) values ($1,$2,$3) returning id,sha256,criado_em', [id, sha256(html), html]);
+      await decidiu({ casoId: id, quem: 'voce', acao: 'gerar relatório', motivo: `SHA-256 ${r!.sha256}` });
+      return r;
+    }
     if (c === 'decisoes' && m === 'GET')
       return q('select * from decisoes where caso_id=$1 order by id desc limit 300', [id]);
     if (c === 'coletado' && m === 'GET')
@@ -261,6 +283,13 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
   }
 
+  if (a === 'relatorios' && b && m === 'GET') {
+    const r = await um('select caso_id,html from relatorios where id=$1', [id]);
+    if (!r) throw new Erro('relatório não encontrado', 404);
+    // Sempre como arquivo para baixar: são os mesmos bytes que o SHA-256 mede.
+    return new Response(r.html, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff',
+      'content-disposition': `attachment; filename="relatorio-caso-${r.caso_id}-${id}.html"` } });
+  }
   if (a === 'capturas' && b && m === 'GET') {
     const x = await um(`select x.id,x.caso_id,x.url_final,x.capturado_em,x.hash,x.ferramenta,x.texto,f.titulo,f.autor,f.publicado_em
       from capturas x join fontes f on f.id=x.fonte_id where x.id=$1`, [id]);

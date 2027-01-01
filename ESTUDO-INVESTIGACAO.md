@@ -308,7 +308,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 | Tipo de ponto | **Feito:** nove tipos, sugeridos pela IA e editáveis | Revisar a precisão |
 | Tipo de relação entre pontos | **Feito:** onze tipos, criados no cartão; a IA sugere só confirma, contradiz e causou, com trecho | Revisar a precisão |
 | Data do fato e linha do tempo | **Feito:** data parcial ou completa, com o trecho; tela própria | A IA pode errar a data: conferir |
-| Relatório | Não há | Decidir e gerar |
+| Relatório | **Feito:** HTML no modelo da seção 8, com SHA-256 do arquivo e de cada página coletada (tecla R) | Exportar os originais junto, assinatura digital e carimbo de tempo |
 | Segurança e LGPD | Sem login; chave sem criptografia; banco de pessoas entre casos | Login, criptografia, descarte, modo local |
 
 ## 12. Plano de trabalho
@@ -318,7 +318,8 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 - [x] Linhas contínua ou tracejada
 - [x] Tipos de ponto, data do fato e linha do tempo
 - [x] Tipos de relação entre os pontos
-- [ ] Relatório e exportação com anexos e hash
+- [x] Relatório com anexos (URL, data, hash)
+- [ ] Exportar os arquivos originais junto do relatório
 - [ ] Matriz de hipóteses (opcional)
 - [ ] Antes de uso profissional: login, criptografia, descarte, modo local
 
