@@ -5,6 +5,8 @@ import { api, fazer } from './base';
 import { CartaoPonto, montarPontos, nomeDe, type Ponto } from './pontos';
 import { Conclusao, estadoConclusao } from './conclusao';
 import { arte } from './arte';
+import { CartaoPessoa, urlFoto, type Pessoa } from './pessoa';
+import { aparece, chaveNome } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 
 type XY = { x: number; y: number };
@@ -87,14 +89,41 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   const [movidos, setMovidos] = useState<Record<number, XY>>({});
   const [arrasto, setArrasto] = useState<{ id: number; de: XY; para: XY; alvo: number | null } | null>(null);
   const [elo, setElo] = useState<{ de: number; para: number; x: number; y: number } | null>(null);
-  const gesto = useRef<{ tipo: 'no' | 'fundo'; id: number; x: number; y: number; andou: boolean } | null>(null);
+  const gesto = useRef<{ tipo: 'no' | 'fundo' | 'pessoa'; id: number; x: number; y: number; andou: boolean } | null>(null);
   const imagens = useMemo(arte, []);
+  const [verPessoas, setVerPessoas] = useState(true);
+  const [pessoaSel, setPessoaSel] = useState<number | null>(null);
 
   const todos = montarPontos(dados);
   const pontos = todos.filter((p) => (verDesc ? !p.oculto || p.repete : !p.oculto && p.estado !== 'descartado')).map((p) => (movidos[p.id] ? { ...p, pos: movidos[p.id] } : p));
   const porId = new Map(pontos.map((p) => [p.id, p]));
   const pos = desenhar(pontos);
-  if (arrasto) pos.set(arrasto.id, arrasto.para);
+  if (arrasto && arrasto.id > 0) pos.set(arrasto.id, arrasto.para);
+
+  // Pessoas ficam numa coluna à esquerda, na altura dos pontos em que aparecem. Fios só delas.
+  const principal = chaveNome(dados.caso.entendimento?.quem?.[0] ?? '');
+  const porIdTodos = new Map(todos.map((p) => [p.id, p]));
+  const gente = (verPessoas ? (dados.pessoas as Pessoa[]).filter((x) => !x.oculta) : []).map((x) => {
+    const dela = todos.filter((p) => p.tipo !== 'deducao' && p.estado !== 'descartado' && aparece(x.apelidos, p));
+    // Ponto escondido liga pelo ancestral visível mais próximo.
+    const visiveis = new Set<number>();
+    for (const p of dela) {
+      let a: Ponto | undefined = p;
+      for (let i = 0; a && !porId.has(a.id) && i < 20; i++) a = a.sob === null ? undefined : porIdTodos.get(a.sob);
+      if (a && porId.has(a.id)) visiveis.add(a.id);
+    }
+    return { ...x, dela, visiveis: [...visiveis], principal: x.apelidos.includes(principal), r: x.apelidos.includes(principal) ? 84 : 52 };
+  }).filter((x) => x.principal || x.dela.length);
+  const esquerda = Math.min(0, ...[...pos.values()].map((p) => p.x)) - COLUNA;
+  const altura = (x: (typeof gente)[number]) => (x.visiveis.length ? x.visiveis.reduce((s, i) => s + pos.get(i)!.y, 0) / x.visiveis.length : 0);
+  const lugar = new Map<number, XY>();
+  let chao = -Infinity;
+  for (const x of [...gente].sort((a, b) => altura(a) - altura(b))) {
+    const y = Math.max(altura(x), chao + x.r);
+    lugar.set(x.id, x.pos ?? { x: esquerda, y });
+    chao = y + x.r + 70;
+  }
+  if (arrasto && arrasto.id < 0) lugar.set(-arrasto.id, arrasto.para);
   const { b, titulo, texto } = estadoConclusao(dados);
   const conta = new Set(usados(todos).map((p) => p.id));
   const baseDeOutra = new Set(dados.elos.map((e: any) => e.de));
@@ -125,13 +154,14 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   const aoLado = (p: Ponto) => p.tipo !== 'deducao' && !p.e_linha && !comFilho.has(p.id);
   const enquadrar = () => {
     const l = [...pos].map(([i, p]) => { const q = porId.get(i); const lado = q && aoLado(q);
-      return { x0: p.x - (lado ? 320 : Math.max(140, raio(q))), x1: p.x + Math.max(lado ? 30 : 140, raio(q)), y0: p.y - raio(q) - 20, y1: p.y + (lado ? 40 : pe(q)) }; });
+      return { x0: p.x - (lado ? 320 : Math.max(140, raio(q))), x1: p.x + Math.max(lado ? 30 : 140, raio(q)), y0: p.y - raio(q) - 20, y1: p.y + (lado ? 40 : pe(q)) }; })
+      .concat(gente.map((x) => { const p = lugar.get(x.id)!; return { x0: p.x - 160, x1: p.x + 160, y0: p.y - x.r - 20, y1: p.y + x.r + 60 }; }));
     const x0 = Math.min(...l.map((c) => c.x0)), x1 = Math.max(...l.map((c) => c.x1)), y0 = Math.min(...l.map((c) => c.y0)), y1 = Math.max(...l.map((c) => c.y1));
     const topo = 112, pe_ = 34, z = Math.min(1.15, (tam.w - 40) / (x1 - x0), (tam.h - topo - pe_) / (y1 - y0));
     setVista({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - (topo - pe_) / 2 / z, z });
   };
   // Refaz o enquadramento ao abrir ou fechar um ramo e quando a janela muda.
-  const desenho = `${tam.w}x${tam.h}:${pontos.map((p) => p.id).join(',')}`;
+  const desenho = `${tam.w}x${tam.h}:${pontos.map((p) => p.id).join(',')}:${gente.map((x) => x.id).join(',')}`;
   useEffect(() => { if (tam.w && pontos.length) enquadrar(); }, [desenho]);
 
   const v = vista ?? { x: -60, y: 0, z: 0.8 };
@@ -141,7 +171,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   };
   const tela = (p: XY) => ({ x: (p.x - v.x) * v.z + tam.w / 2, y: (p.y - v.y) * v.z + tam.h / 2 });
 
-  const apertar = (e: React.PointerEvent, tipo: 'no' | 'fundo', alvo = -1) => {
+  const apertar = (e: React.PointerEvent, tipo: 'no' | 'fundo' | 'pessoa', alvo = -1) => {
     e.stopPropagation();
     caixa.current!.setPointerCapture(e.pointerId);
     gesto.current = { tipo, id: alvo, x: e.clientX, y: e.clientY, andou: false };
@@ -159,6 +189,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
       return;
     }
     const m = mundo(e);
+    if (g.tipo === 'pessoa') return setArrasto((a) => ({ id: -g.id, de: a?.de ?? lugar.get(g.id)!, para: m, alvo: null }));
     const perto = pontos.find((p) => p.id !== g.id && Math.hypot(pos.get(p.id)!.x - m.x, pos.get(p.id)!.y - m.y) < raio(p) + 22);
     setArrasto((a) => ({ id: g.id, de: a?.de ?? pos.get(g.id)!, para: m, alvo: perto?.id ?? null }));
   };
@@ -167,12 +198,15 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
     gesto.current = null; setArrasto(null);
     if (!g) return;
     if (!g.andou) {
-      if (g.tipo === 'fundo') return setSel(null);
+      if (g.tipo === 'fundo') { setPessoaSel(null); return setSel(null); }
+      if (g.tipo === 'pessoa') { setSel(null); return setPessoaSel(g.id); }
+      setPessoaSel(null);
       const p = porId.get(g.id);
       // Clicar de novo numa dedução de duas leituras alterna entre elas.
       if (sel === g.id && p && (p.leituras?.length ?? 0) > 1) return void fazer(() => api(`pontos/${p.id}`, 'PATCH', { leitura: p.leitura ? 0 : 1 }), recarregar);
       return setSel(g.id);
     }
+    if (g.tipo === 'pessoa' && a) return void fazer(() => api(`pessoas/${g.id}`, 'PATCH', { pos: a.para }), recarregar);
     if (g.tipo !== 'no' || !a) return;
     if (a.alvo !== null) {
       setMovidos((m) => { const n = { ...m }; delete n[a.id]; return n; });
@@ -203,6 +237,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
       <svg width={tam.w} height={tam.h} viewBox={`${v.x - tam.w / 2 / v.z} ${v.y - tam.h / 2 / v.z} ${(tam.w || 1) / v.z} ${(tam.h || 1) / v.z}`}>
         <defs>
           <clipPath id="meiaE" clipPathUnits="objectBoundingBox"><path d="M0 0 H.57 L.43 1 H0 Z" /></clipPath>
+          <clipPath id="redondo" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5" /></clipPath>
           <clipPath id="meiaD" clipPathUnits="objectBoundingBox"><path d="M.57 0 H1 V1 H.43 Z" /></clipPath>
         </defs>
         {linhas.map((l, i) => {
@@ -215,7 +250,8 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
             </g>
           );
         })}
-        {arrasto && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
+        {gente.flatMap((x) => x.visiveis.map((i) => <path key={`p${x.id}-${i}`} d={fio(lugar.get(x.id)!, pos.get(i)!)} className={`fio-pessoa${pessoaSel === x.id ? ' aceso' : ''}`} />))}
+        {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
         {imagens && pontos.map((p) => {
           const a = pos.get(p.id)!, r = raio(p), ded = p.tipo === 'deducao', grande = ded || p.e_linha, lado = (r * 200) / 60;
           const duas = (p.leituras?.length ?? 0) > 1;
@@ -245,6 +281,17 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
             </g>
           );
         })}
+        {gente.map((x) => {
+          const a = lugar.get(x.id)!;
+          return (
+            <g key={`p${x.id}`} transform={`translate(${a.x} ${a.y})`} className={`pessoa${pessoaSel === x.id ? ' aceso' : ''}`} onPointerDown={(e) => apertar(e, 'pessoa', x.id)}>
+              <circle r={x.r} className="moldura" />
+              {x.foto ? <image href={urlFoto(x)} x={5 - x.r} y={5 - x.r} width={2 * x.r - 10} height={2 * x.r - 10} preserveAspectRatio="xMidYMid slice" clipPath="url(#redondo)" />
+                : <text y={11} textAnchor="middle" className="grande">{x.nome.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</text>}
+              <text y={x.r + 30} textAnchor="middle">{quebrar(x.nome)[0]}</text>
+            </g>
+          );
+        })}
         {imagens && pontos.length > 0 && (() => {
           const a = pos.get(CONCLUSAO)!, lado = (raio() * 200) / 60;
           return (
@@ -262,6 +309,17 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
       </div>}
       {sel === CONCLUSAO && <div className="flutua" style={lugarCartao(pos.get(CONCLUSAO)!, raio(), 600)}>
         <Conclusao id={id} dados={dados} recarregar={recarregar} escolher={setSel} fechar={() => setSel(null)} />
+      </div>}
+      {(() => {
+        const x = gente.find((g) => g.id === pessoaSel);
+        return x && !arrasto && <div className="flutua" style={lugarCartao(lugar.get(x.id)!, x.r, 520)}>
+          <CartaoPessoa key={x.id} p={x} outras={(dados.pessoas as Pessoa[]).filter((o) => o.id !== x.id)} pontos={x.dela} recarregar={recarregar}
+            escolher={(i) => { setPessoaSel(null); setSel(i); }} fechar={() => setPessoaSel(null)} />
+        </div>;
+      })()}
+      {dados.pessoas.length > 0 && <div className="flutua pessoas-barra">
+        <button onClick={() => setVerPessoas(!verPessoas)}>👤 {verPessoas ? 'esconder' : 'mostrar'} pessoas</button>
+        {(dados.pessoas as Pessoa[]).some((p) => p.oculta) && <button onClick={() => fazer(() => Promise.all((dados.pessoas as Pessoa[]).filter((p) => p.oculta).map((p) => api(`pessoas/${p.id}`, 'PATCH', { oculta: false }))), recarregar)}>restaurar ocultas</button>}
       </div>}
       {elo && <div className="flutua desfazer" style={{ left: elo.x + 8, top: elo.y + 8 }}>
         <button onClick={() => { fazer(() => api(`casos/${id}/soltar`, 'POST', { de: elo.de, para: elo.para }), recarregar); setElo(null); }}>✂ Desfazer ligação</button>

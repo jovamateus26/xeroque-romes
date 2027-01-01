@@ -72,6 +72,10 @@ cd app && npm ci && npm test && npm run typecheck
 - Os buscadores do SearXNG às vezes recusam (principalmente notícias em português).
 - O motor "google cse" do SearXNG usa a chave de um site de terceiros e pode parar de funcionar.
 
+## Pessoas
+
+Quem é citado no caso aparece no quadro, ligado aos pontos em que está. No cartão: enviar foto, juntar nomes repetidos ou ocultar o que não for pessoa. Não entra na conclusão.
+
 ## Linhas e informações
 
 - Cada ponto tem um pai só, o ponto de onde nasceu, e o quadro desenha só esse fio. Ao caso ligam apenas os assuntos criados pela IA e as deduções.

@@ -14,6 +14,8 @@ The name is a Brazilian meme spelling of "Sherlock Holmes". The interface and th
 4. **Deduction board:** drag one point onto another to get a deduction that uses only the connected points.
 5. **Conclusion:** changes as you switch points on and off.
 
+People named in a case appear on the board next to the points they are in. Photos are uploaded by you.
+
 ## Run
 
 Requires Docker with Compose.
