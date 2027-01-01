@@ -1,4 +1,13 @@
 import { balanco } from '../../../lib/linhas';
+import { lerFicha } from '../../../lib/ficha';
+import { TIPOS, lerData } from '../../../lib/tempo';
+import { RELACOES } from '../../../lib/relacoes';
+import { cifrar } from '../../../lib/segredo';
+import { DIAS, bloqueadoPor, confere, contarErro, cookie, lerCookie, novoToken, resumir, resumoToken, senhaServe, zerarErros } from '../../../lib/senha';
+import { lerLimite } from '../../../lib/limite';
+import { gunzipSync } from 'node:zlib';
+import { montarPacote } from '../../../lib/pacote';
+import { montarRelatorio, sha256 } from '../../../lib/relatorio';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
 import { iniciarCaso, tarefasDoMaterial, refazer, aprofundar, ligarLivre, pararAprofundamento, pedirConclusao, pontosDoCaso, ligarPontos, soltarPontos, refazerDeducao, pedirSugestoes, limparDeducoes, pedirAgrupamento, promover, revelar } from '../../../lib/pipeline';
@@ -78,7 +87,7 @@ async function acaoTarefa(id: number, acao: string) {
   }
 }
 
-const semChave = `select id,nome,tipo,url,(chave is not null and chave<>'') as tem_chave from provedores`;
+const semChave = `select id,nome,tipo,url,por_minuto,(chave is not null and chave<>'') as tem_chave from provedores`;
 
 async function rotear(req: Request, rota: string[]): Promise<unknown> {
   const [a, b, c] = rota;
@@ -110,10 +119,19 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
          limitado(f.get('max_paginas'), 1, 30, 10), limitado(f.get('max_rodadas'), 0, 4, 2)]);
       try { await guardarMaterial(novo!.id, f); }
       catch (e) { await q('delete from casos where id=$1', [novo!.id]); throw e; }
+      const ficha = lerFicha(Object.fromEntries(f));
+      if (ficha) await q('update casos set ficha=$2 where id=$1', [novo!.id, JSON.stringify(ficha)]);
       if (f.get('iniciar') === 'sim') await iniciarCaso(novo!.id);
       return { id: novo!.id };
     }
     if (c === 'acao' && m === 'POST') { await acaoCaso(id, (await corpo(req)).acao); return { ok: true }; }
+    if (c === 'ficha' && m === 'PUT') {
+      const ficha = lerFicha(await corpo(req));
+      const x = await um('update casos set ficha=$2, atualizado_em=now() where id=$1 returning id', [id, ficha && JSON.stringify(ficha)]);
+      if (!x) throw new Erro('caso não encontrado', 404);
+      await decidiu({ casoId: id, quem: 'voce', acao: 'preencher a ficha do caso', saida: ficha });
+      return { ok: true };
+    }
     if (c === 'entendimento' && m === 'PUT') {
       if (!(await um('select 1 from casos where id=$1', [id]))) throw new Erro('caso não encontrado', 404);
       await refazer(id, await corpo(req));
@@ -156,6 +174,26 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       }
       return { adicionados: n };
     }
+    if (c === 'relatorios' && m === 'GET')
+      return q('select id,sha256,criado_em from relatorios where caso_id=$1 order by id desc', [id]);
+    if (c === 'relatorios' && m === 'POST') {
+      const caso = await um('select * from casos where id=$1', [id]);
+      if (!caso) throw new Erro('caso não encontrado', 404);
+      const capturas = await q(`select x.id,x.url_final,x.capturado_em,x.hash,x.ferramenta,x.texto,x.original,f.titulo from capturas x
+        join fontes f on f.id=x.fonte_id where x.caso_id=$1 order by x.id`, [id]);
+      const html = montarRelatorio({
+        caso: { ...caso, consultas: (await q('select distinct consulta from fontes where caso_id=$1 and consulta is not null order by 1', [id])).map((x) => x.consulta) }, capturas: capturas.map((x) => ({ ...x, original: undefined, original_sha: x.original ? sha256(gunzipSync(x.original)) : null })),
+        pontos: await pontosDoCaso(id), pessoas: (await pessoasDoCaso(id)).filter((p: any) => !p.oculta) as any, geradoEm: new Date(),
+        apoios: await q(`select a.ponto_id, t.texto, t.repete, t.como_sabe, f.autor, f.url, f.publicado_em, t.captura_id
+          from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
+        relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
+        falharam: await q("select url,titulo,motivo from fontes where caso_id=$1 and estado in ('falhou','pista') order by id", [id]),
+        modelos: (await q('select distinct modelo from decisoes where caso_id=$1 and modelo is not null order by 1', [id])).map((x) => x.modelo),
+      });
+      const r = await um('insert into relatorios (caso_id,sha256,html) values ($1,$2,$3) returning id,sha256,criado_em', [id, sha256(html), html]);
+      await decidiu({ casoId: id, quem: 'voce', acao: 'gerar relatório', motivo: `SHA-256 ${r!.sha256}` });
+      return r;
+    }
     if (c === 'decisoes' && m === 'GET')
       return q('select * from decisoes where caso_id=$1 order by id desc limit 300', [id]);
     if (c === 'coletado' && m === 'GET')
@@ -178,8 +216,9 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         pontos,
         fios: await q('select * from fios where caso_id=$1', [id]),
         elos: await q('select de,para from elos where caso_id=$1', [id]),
-        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
+        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, t.como_sabe, t.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
+        relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
         combinacoes: await q('select * from combinacoes where caso_id=$1 order by id', [id]),
         ramos: await q('select id,ponto_id,etapa,repetidos from ramos where caso_id=$1 order by id', [id]),
         falharam: await q("select id,url,titulo,motivo,estado from fontes where caso_id=$1 and estado in ('falhou','pista') order by estado,id", [id]),
@@ -247,6 +286,23 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
   }
 
+  if (a === 'relatorios' && b && c === 'pacote' && m === 'GET') {
+    const r = await um('select caso_id,html,criado_em from relatorios where id=$1', [id]);
+    if (!r) throw new Erro('relatório não encontrado', 404);
+    // Só o que já existia quando o relatório saiu, na mesma ordem do anexo dele.
+    const capturas = await q('select texto,original from capturas where caso_id=$1 and capturado_em<=$2 order by id', [r.caso_id, r.criado_em]);
+    const material = await q('select id,nome,bytes,conteudo from material where caso_id=$1 and criado_em<=$2 order by id', [r.caso_id, r.criado_em]);
+    const dados = montarPacote(r.html, capturas.map((x) => ({ texto: x.texto, original: x.original ? gunzipSync(x.original) : null })), material as any);
+    return new Response(new Uint8Array(dados), { headers: { 'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
+      'content-disposition': `attachment; filename="pacote-caso-${r.caso_id}-${id}.zip"` } });
+  }
+  if (a === 'relatorios' && b && m === 'GET') {
+    const r = await um('select caso_id,html from relatorios where id=$1', [id]);
+    if (!r) throw new Erro('relatório não encontrado', 404);
+    // Sempre como arquivo para baixar: são os mesmos bytes que o SHA-256 mede.
+    return new Response(r.html, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff',
+      'content-disposition': `attachment; filename="relatorio-caso-${r.caso_id}-${id}.html"` } });
+  }
   if (a === 'capturas' && b && m === 'GET') {
     const x = await um(`select x.id,x.caso_id,x.url_final,x.capturado_em,x.hash,x.ferramenta,x.texto,f.titulo,f.autor,f.publicado_em
       from capturas x join fontes f on f.id=x.fonte_id where x.id=$1`, [id]);
@@ -274,6 +330,24 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     return { ok: true };
   }
 
+  if (a === 'pontos' && b && c === 'relacoes' && m === 'POST') {
+    const d = await corpo(req), para = Number(d.para), desde = lerData(d.desde);
+    if (!Object.hasOwn(RELACOES, String(d.tipo)) || !Number.isInteger(para) || para === id) throw new Erro('Escolha o tipo e outro ponto.');
+    if (String(d.desde ?? '').trim() && !desde) throw new Erro('Data inválida. Use 2026, 03/2026 ou 15/03/2026.');
+    const dois = await um('select de_.caso_id from pontos de_ join pontos p on p.caso_id=de_.caso_id where de_.id=$1 and p.id=$2', [id, para]);
+    if (!dois) throw new Erro('ponto não encontrado', 404);
+    await q(`insert into relacoes (de,para,tipo,desde,criado_por) values ($1,$2,$3,$4,'voce') on conflict (de,para,tipo) do update set desde=$4`, [id, para, d.tipo, desde]);
+    await decidiu({ casoId: dois.caso_id, quem: 'voce', acao: `relacionar o ponto ${id} com o ${para}`, entrada: d });
+    return { ok: true };
+  }
+  if (a === 'relacoes' && b && (m === 'PATCH' || m === 'DELETE')) {
+    const r = await um('select r.*, p.caso_id from relacoes r join pontos p on p.id=r.de where r.id=$1', [id]);
+    if (!r) throw new Erro('relação não encontrada', 404);
+    if (m === 'DELETE') await q('delete from relacoes where id=$1', [id]);
+    else await q('update relacoes set confirmada=$2 where id=$1', [id, (await corpo(req)).confirmada === true]);
+    await decidiu({ casoId: r.caso_id, quem: 'voce', acao: `${m === 'DELETE' ? 'apagar' : 'confirmar ou desconfirmar'} a relação ${id}` });
+    return { ok: true };
+  }
   if (a === 'pontos' && c === 'aprofundar' && m === 'POST') {
     const novo = await aprofundar(id);
     return { ok: true, ja: !novo };
@@ -297,12 +371,21 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     if (d.revelar) await revelar(id);
     if (typeof d.promover === 'boolean') await promover(id, d.promover);
     if (d.refazer) { const p = await um("select caso_id from pontos where id=$1 and tipo='deducao'", [id]); if (p) { await refazerDeducao(p.caso_id, id); await reenfileirar(p.caso_id); } }
+    if ('ABCDEF'.split('').includes(d.nota_fonte)) await q('update pontos set nota_fonte=$2 where id=$1', [id, d.nota_fonte]);
+    if ([1, 2, 3, 4, 5, 6].includes(d.nota_conteudo)) await q('update pontos set nota_conteudo=$2 where id=$1', [id, d.nota_conteudo]);
+    if (d.categoria === '' || Object.hasOwn(TIPOS, String(d.categoria))) await q('update pontos set categoria=nullif($2,\'\') where id=$1', [id, d.categoria]);
+    if (typeof d.data_fato === 'string') {
+      const data = lerData(d.data_fato);
+      if (d.data_fato.trim() && !data) throw new Erro('Data inválida. Use 2026, 03/2026 ou 15/03/2026.');
+      // Data digitada por você não tem trecho da IA.
+      await q('update pontos set data_fato=$2, data_prova=null where id=$1', [id, data]);
+    }
     const x = await um(`update pontos set estado=coalesce($2,estado), ativo=coalesce($3,ativo), quem=case when $4 then $5 else quem end,
       quem_confirmado=coalesce($6,quem_confirmado) where id=$1 returning *`,
       [id, d.estado ?? null, typeof d.ativo === 'boolean' ? d.ativo : null, quem !== undefined, quem ?? null, typeof d.quem_confirmado === 'boolean' ? d.quem_confirmado : null]);
     if (!x) throw new Erro('ponto não encontrado', 404);
     if (d.estado === 'descartado' && x.tipo === 'deducao' && x.criado_por === 'voce') { await q('delete from pontos where id=$1', [id]); await limparDeducoes(x.caso_id); }
-    if (d.estado || quem !== undefined) await decidiu({ casoId: x.caso_id, quem: 'voce', acao: `revisar o ponto ${id}`, entrada: d });
+    if (d.estado || quem !== undefined || d.nota_fonte || d.nota_conteudo || d.categoria !== undefined || d.data_fato !== undefined) await decidiu({ casoId: x.caso_id, quem: 'voce', acao: `revisar o ponto ${id}`, entrada: d });
     return x;
   }
 
@@ -345,20 +428,69 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     const end = tipo === 'gemini' ? URL_GEMINI : tipo === 'ollama' ? (atual?.url ?? urlOllama()) : String(d.url ?? '').trim();
     if (!nome || !/^https?:\/\/\S+$/.test(end)) throw new Erro('Informe o nome e a URL (http...).');
     const chave = String(d.chave ?? '').trim() || null;
-    if (!b && m === 'POST') { await q('insert into provedores (nome,tipo,url,chave) values ($1,$2,$3,$4)', [nome, tipo, end, chave]); return { ok: true }; }
+    // Ausente mantém o que está salvo; vazio tira o limite.
+    const guardada = chave && cifrar(chave);
+    const porMinuto = d.por_minuto === undefined ? atual?.por_minuto ?? null : lerLimite(d.por_minuto);
+    if (porMinuto === undefined) throw new Erro('Chamadas por minuto: um número de 1 a 1000, ou vazio para não limitar.');
+    if (!b && m === 'POST') { await q('insert into provedores (nome,tipo,url,chave,por_minuto) values ($1,$2,$3,$4,$5)', [nome, tipo, end, guardada, porMinuto]); return { ok: true }; }
     if (m === 'PUT') {
       // Se a URL mudar e nenhuma chave nova vier, a antiga é apagada: ela não pode ir para outro servidor.
-      await q(`update provedores set nome=$2, chave=case when $5 then null else coalesce($4, case when url=$3 then chave end) end, url=$3 where id=$1`,
-        [id, nome, end, chave, d.apagar_chave === true]);
+      await q(`update provedores set nome=$2, chave=case when $5 then null else coalesce($4, case when url=$3 then chave end) end, url=$3, por_minuto=$6 where id=$1`,
+        [id, nome, end, guardada, d.apagar_chave === true, porMinuto]);
       return { ok: true };
     }
   }
   throw new Erro('rota não encontrada', 404);
 }
 
+const logado = async (req: Request) => {
+  const t = lerCookie(req.headers.get('cookie'));
+  return !!t && !!(await um('select 1 from sessoes where token=$1 and expira>now()', [resumoToken(t)]));
+};
+
+async function abrirSessao() {
+  const t = novoToken();
+  await q('delete from sessoes where expira<=now()');
+  await q(`insert into sessoes (token,expira) values ($1, now() + make_interval(days => $2))`, [resumoToken(t), DIAS]);
+  return Response.json({ ok: true }, { headers: { 'set-cookie': cookie(t) } });
+}
+
+async function sessao(req: Request, b?: string): Promise<Response> {
+  const resumo = await lerConfig<string | null>('senha', null);
+  if (req.method === 'GET') return Response.json({ definida: !!resumo, logado: await logado(req) });
+  if (req.method === 'DELETE') {
+    const t = lerCookie(req.headers.get('cookie'));
+    if (t) await q('delete from sessoes where token=$1', [resumoToken(t)]);
+    return Response.json({ ok: true }, { headers: { 'set-cookie': cookie('', 0) } });
+  }
+  if (req.method !== 'POST') throw new Erro('rota não encontrada', 404);
+  const d = await corpo(req);
+  if (b === 'trocar' || !resumo) {
+    if (b === 'trocar' && !(resumo && (await logado(req)))) throw new Erro('Entre primeiro.', 401);
+    const nova = b === 'trocar' ? d.nova : d.senha;
+    if (!senhaServe(nova)) throw new Erro('A senha precisa ter de 8 a 200 caracteres.');
+    if (b === 'trocar' && !(await confere(d.atual, resumo!))) throw new Erro('A senha atual não confere.');
+    // Na criação, só o primeiro vale.
+    if (!resumo && !(await um("insert into config (chave,valor) values ('senha',$1) on conflict do nothing returning chave", [JSON.stringify(await resumir(nova))])))
+      throw new Erro('A senha já foi criada. Atualize a página.', 409);
+    if (resumo) await gravarConfig('senha', await resumir(nova));
+    await q('delete from sessoes');
+    return abrirSessao();
+  }
+  if (bloqueadoPor()) throw new Erro(`Muitas tentativas. Espere ${bloqueadoPor()} s.`, 429);
+  contarErro(); // conta antes de conferir, para pedidos em paralelo não passarem do limite
+  if (!(await confere(d.senha, resumo))) throw new Erro('Senha incorreta.', 401);
+  zerarErros();
+  return abrirSessao();
+}
+
 async function tratar(req: Request, ctx: { params: Promise<{ rota: string[] }> }) {
   try {
-    const r = await rotear(req, (await ctx.params).rota);
+    const rota = (await ctx.params).rota;
+    // Tudo o que é dado passa por aqui: sem sessão, só a própria entrada.
+    if (rota[0] === 'sessao') return await sessao(req, rota[1]);
+    if (!(await logado(req))) throw new Erro('Entre com a senha.', 401);
+    const r = await rotear(req, rota);
     return r instanceof Response ? r : Response.json(r);
   } catch (e: any) {
     if (!(e instanceof Erro)) console.error(e);

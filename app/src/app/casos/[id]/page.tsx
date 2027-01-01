@@ -5,9 +5,12 @@ import { api, useDados, fazer, Selo, hora, Link_, TabelaTarefas, type Tarefa } f
 import { Origem, NaoAbertas } from '../../componentes/linhas';
 import { montarPontos, nomeDe } from '../../componentes/pontos';
 import { Rede } from '../../componentes/rede';
+import { CamposFicha } from '../../componentes/ficha';
+import { PERFIS } from '../../../lib/ficha';
+import { TIPOS, dataPorExtenso, linhaDoTempo } from '../../../lib/tempo';
 
 const ETAPAS: Record<string, string> = { entender: 'entendendo o pedido', buscar: 'buscando', triar: 'escolhendo o que abrir', buscar2: 'buscando a origem', triar2: 'escolhendo o que abrir', ler: 'lendo as páginas', ler2: 'lendo as páginas', montar: 'montando os pontos', fim: 'trabalhando' };
-const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['e', 'E', 'Entendimento'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
+const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['l', 'L', 'Linha do tempo'], ['e', 'E', 'Entendimento'], ['f', 'F', 'Ficha'], ['d', 'D', 'Decisões'], ['r', 'R', 'Relatório'], ['F1', 'F1', 'Ajuda']];
 
 export default function PaginaCaso() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +55,9 @@ export default function PaginaCaso() {
           {['pausado', 'cancelado'].includes(caso.estado) && <button className="elo" onClick={() => acao('retomar')}>▶ retomar</button>}
           {andando && <button className="elo" onClick={() => fazer(() => api(`casos/${id}/livre`, 'POST', { parar: true }), recarregar)}>■ parar o aprofundamento</button>}
         </div>
+        <div className="estado">
+          <button className="elo" onClick={() => abrir('Ficha')}>{caso.ficha ? [PERFIS[caso.ficha.perfil]?.nome, caso.ficha.finalidade].filter(Boolean).join(' · ').slice(0, 90) || 'ficha do caso' : 'preencher a ficha do caso'}</button>
+        </div>
         {caso.aviso && <div className="cartao perigo"><strong>A IA parou a investigação.</strong> {caso.aviso}<div><small>Confira a chave, a cota ou o crédito em Configurações e clique em retomar.</small></div></div>}
       </div>
       <nav className="teclas">
@@ -82,10 +88,27 @@ export default function PaginaCaso() {
           <Origem o={caso.origem} />
           <NaoAbertas fontes={dados.falharam} />
         </>}
+        {painel === 'Linha do tempo' && (() => {
+          const t = linhaDoTempo(montarPontos(dados).filter((p) => p.tipo !== 'deducao' && p.tipo !== 'linha' && p.estado !== 'descartado' && !p.repete));
+          const item = (p: (typeof t.semData)[number]) => <button key={p.id} className={`item-pista${p.ativo && !p.cortado ? '' : ' apagado'}`}
+            onClick={() => { setPainel(null); setSel(p.id); if (p.oculto) fazer(() => api(`pontos/${p.id}`, 'PATCH', { revelar: true }), recarregar); }}>
+            <strong>{p.data_fato ? `${dataPorExtenso(p.data_fato)} · ` : ''}{TIPOS[p.categoria ?? '']?.[0]} {nomeDe(p)}</strong><small>{p.texto}</small></button>;
+          return <>
+            <p><small>Ordem da data do fato, não da publicação. Data sugerida pela IA aparece no cartão com o trecho: confira.</small></p>
+            {!t.anos.length && <p className="vazio">Nenhum ponto com data. Preencha no cartão do ponto.</p>}
+            {t.anos.map((a) => <div key={a.ano}><h3>{a.ano}</h3>{a.itens.map(item)}</div>)}
+            {t.semData.length > 0 && <details><summary>{t.semData.length} sem data</summary>{t.semData.map(item)}</details>}
+          </>;
+        })()}
         {painel === 'Material' && <Material id={id} dados={dados} />}
         {painel === 'Tarefas' && <Tarefas id={id} />}
         {painel === 'Entendimento' && <Entendimento key={`${id}-${caso.versao}-${caso.entendimento ? 1 : 0}`} id={id} caso={caso} recarregar={recarregar} />}
         {painel === 'Decisões' && <Decisoes id={id} />}
+        {painel === 'Relatório' && <Relatorios id={id} />}
+        {painel === 'Ficha' && <form key={id} className="cartao" onSubmit={(e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.currentTarget)); fazer(() => api(`casos/${id}/ficha`, 'PUT', d), () => { recarregar(); setPainel(null); }); }}>
+          <CamposFicha ficha={caso.ficha} />
+          <button className="primario">Salvar ficha</button>
+        </form>}
         {painel === 'Ajuda' && <Ajuda id={id} verDesc={verDesc} setVerDesc={setVerDesc} recarregar={recarregar} />}
       </aside>}
     </div>
@@ -104,6 +127,7 @@ function Ajuda({ id, verDesc, setVerDesc, recarregar }: any) {
         <li>Arraste para um lugar vazio para só mudar de posição. Arraste o fundo para andar; a roda aproxima.</li>
         <li>Clique num fio de dedução para desfazer a ligação. Clique num ponto para ver o cartão.</li>
         <li>No cartão: criar linha de investigação, aprofundar (só ali há busca nova), desligar.</li>
+        <li><b>Fio contínuo</b>: confirmado (nota A1, A2, B1 ou B2). <b>Tracejado</b>: não confirmado. Dê as notas no cartão do ponto. O fio de um assunto ou dedução só fica contínuo se tudo o que o sustenta for confirmado.</li>
         <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Cartaz pardo: conclusão. A cor do fio indica o assunto.</li>
       </ul>
       <p><button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar o que está em “A classificar” (1 chamada)</button></p>
@@ -234,4 +258,19 @@ function Decisoes({ id }: { id: string }) {
       ))}
     </>
   );
+}
+
+function Relatorios({ id }: { id: string }) {
+  const { dados, erro, recarregar } = useDados(`casos/${id}/relatorios`, 30000);
+  return (<>
+    <p><small>Um arquivo HTML com o que está no caso agora (para PDF: abra e mande imprimir). Notas, ficha e relações entram como estão, então revise antes. Ele tem nomes e dados de pessoas: cuide de quem recebe.</small></p>
+    <p><button className="primario" onClick={() => fazer(() => api(`casos/${id}/relatorios`, 'POST'), recarregar)}>Gerar relatório</button></p>
+    {erro && <p className="erro">{erro}</p>}
+    {dados?.map((r: any) => <div key={r.id} className="cartao">
+      <a href={`/api/relatorios/${r.id}`} download>Baixar relatório de {new Date(r.criado_em).toLocaleString('pt-BR')}</a>
+      <br /><a href={`/api/relatorios/${r.id}/pacote`} download>Baixar pacote com os originais (.zip)</a>
+      <p><small>SHA-256: <code style={{ wordBreak: 'break-all' }}>{r.sha256}</code></small></p>
+    </div>)}
+    {dados && dados.length > 0 && <p><small>Para conferir um arquivo: <code>sha256sum nome-do-arquivo.html</code> deve dar o mesmo código.</small></p>}
+  </>);
 }

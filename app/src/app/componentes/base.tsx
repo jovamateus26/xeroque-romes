@@ -9,6 +9,7 @@ export async function api<T = any>(caminho: string, metodo = 'GET', corpo?: unkn
     body: form ? corpo : corpo ? JSON.stringify(corpo) : undefined,
   });
   const j = await r.json().catch(() => ({ erro: `HTTP ${r.status}` }));
+  if (r.status === 401 && location.pathname !== '/entrar') location.assign('/entrar');
   if (!r.ok) throw new Error(j.erro ?? `HTTP ${r.status}`);
   return j as T;
 }
