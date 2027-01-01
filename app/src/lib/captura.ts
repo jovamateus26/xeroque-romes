@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
+import type { Page } from 'playwright-core';
 
 const AGENTE = 'XeroqueRomes/0.1 (pesquisa pessoal)';
 const MAX_BYTES = 5_000_000;
@@ -90,9 +91,9 @@ export function extrair(html: string) {
   return { texto, titulo: artigo?.title || titulo, autor: artigo?.byline || autorMeta, publicado: artigo?.publishedTime || publicado };
 }
 
-/** Só para páginas que montam o texto com JavaScript. Um navegador por vez. */
-let vez: Promise<unknown> = Promise.resolve();
-function renderizar(url: string): Promise<string> {
+/** Um navegador por vez em cada fila: ler (páginas que montam o texto com JavaScript) não espera os prints. */
+const vez: Record<'ler' | 'print', Promise<unknown>> = { ler: Promise.resolve(), print: Promise.resolve() };
+function noNavegador<T>(fila: 'ler' | 'print', url: string, semBaixar: string[], usar: (pagina: Page) => Promise<T>): Promise<T> {
   const rodar = async () => {
     const { chromium } = await import('playwright-core');
     const nav = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'] });
@@ -100,18 +101,34 @@ function renderizar(url: string): Promise<string> {
       const pagina = await (await nav.newContext({ userAgent: AGENTE, serviceWorkers: 'block' })).newPage();
       await pagina.route('**/*', async (rota) => {
         const req = rota.request();
-        if (['image', 'media', 'font'].includes(req.resourceType()) || !(await enderecoPublico(req.url()))) return rota.abort();
+        if (semBaixar.includes(req.resourceType()) || !(await enderecoPublico(req.url()))) return rota.abort();
         return rota.continue();
       });
+      // Redirecionamentos não passam pela rota: confere tudo o que respondeu, para a rede local não sair no print.
+      const respostas: Promise<boolean>[] = [];
+      pagina.on('response', (r) => { if (/^https?:/.test(r.url())) respostas.push(enderecoPublico(r.url())); });
       await pagina.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
       await pagina.waitForTimeout(2500);
       if (!(await enderecoPublico(pagina.url()))) throw new Error('redirecionou para endereço não público');
-      return await pagina.content();
+      const saida = await usar(pagina);
+      if ((await Promise.all(respostas)).includes(false)) throw new Error('a página tentou alcançar um endereço não público');
+      return saida;
     } finally { await nav.close(); }
   };
-  const p = vez.then(rodar, rodar);
-  vez = p.catch(() => {});
+  const p = vez[fila].then(rodar, rodar);
+  vez[fila] = p.catch(() => {});
   return p;
+}
+
+const renderizar = (url: string) => noNavegador('ler', url, ['image', 'media', 'font'], (p) => p.content());
+
+/** Imagem da página como ela aparece, até 6000 px de altura. É uma visita própria, depois da leitura. */
+export async function fotografar(url: string): Promise<Buffer> {
+  await verificar(url);
+  return noNavegador('print', url, ['media'], async (p) => {
+    const altura = await p.evaluate(() => document.documentElement.scrollHeight);
+    return p.screenshot({ timeout: 60_000, type: 'jpeg', quality: 60, fullPage: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(Math.max(altura, 720), 6000) } });
+  });
 }
 
 export type Pagina = { urlFinal: string; original: Buffer; texto: string; titulo?: string; autor?: string; publicado?: string; ferramenta: string };

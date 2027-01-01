@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { q, um, decidiu, pool } from './db';
 import { criarTarefa } from './filas';
 import { buscar, capturar, textoDePdf, type Achado } from './captura';
+import { guardarPrint } from './print';
 import { conferir, contem, palavrasDe, paragrafos, semAcento, semelhanca } from './peneira';
 import { ErroProvedor, modeloDe, perguntar } from './ia';
 import { TIPOS, lerData } from './tempo';
@@ -214,6 +215,8 @@ async function lerPagina(c: Caso, t: Tarefa, sinal: AbortSignal) {
     const { id, repetida } = await guardarCaptura(c, f.id, t, p);
     await q("update fontes set estado='capturada', motivo=$5, titulo=coalesce(nullif($2,''),titulo), autor=$3, publicado_em=coalesce($4,publicado_em) where id=$1",
       [f.id, p.titulo ?? '', p.autor ?? null, p.publicado ?? null, repetida ? 'texto idêntico ao de outra página' : null]);
+    // O print corre por fora, para não atrasar a análise; se falhar, dá para tentar de novo pelo cartão.
+    if (!repetida) void guardarPrint(id).catch((e) => console.error('print', f.url, e.message));
     const linha = await pontoDoRamo(f.ramo_id);
     return repetida ? 'página repetida (texto idêntico a outra): ignorada' : await peneirar(c, id, p.texto, doUsuario, linha ? palavrasDaLinha(linha) : null);
   } catch (e: any) {

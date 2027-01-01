@@ -303,7 +303,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 | Nota de fonte e conteúdo | **Feito:** A–F / 1–6, com sugestão para o conteúdo | Confirmar contradições em caso real |
 | Confirmado ou suspeito | **Feito:** fio contínuo (A1, A2, B1, B2) ou tracejado | Fios de pessoas seguem como eram (menção, não vínculo) |
 | Como a fonte sabe, fontes independentes, contradições | **Feito**, só com modelo na nuvem | Revisar a precisão: a IA pode errar a classificação |
-| Registro da coleta | URL final, data, hash, ferramenta e original | Imagem da página, quem coletou, exportar, conferir o hash depois |
+| Registro da coleta | URL final, data, hash, ferramenta, original e print da página (visita própria, com data e hash) | Quem coletou, conferir o hash depois |
 | Trilha de decisões | Separa código, IA e você | Impedir edição, exportar, registrar acessos |
 | Tipo de ponto | **Feito:** nove tipos, sugeridos pela IA e editáveis | Revisar a precisão |
 | Tipo de relação entre pontos | **Feito:** onze tipos, criados no cartão; a IA sugere só confirma, contradiz e causou, com trecho | Revisar a precisão |

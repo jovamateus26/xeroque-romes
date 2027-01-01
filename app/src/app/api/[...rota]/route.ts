@@ -7,6 +7,7 @@ import { DIAS, bloqueadoPor, confere, contarErro, cookie, lerCookie, novoToken, 
 import { lerLimite } from '../../../lib/limite';
 import { gunzipSync } from 'node:zlib';
 import { montarPacote } from '../../../lib/pacote';
+import { guardarPrint } from '../../../lib/print';
 import { montarRelatorio, sha256 } from '../../../lib/relatorio';
 import { q, um, decidiu, lerConfig, gravarConfig } from '../../../lib/db';
 import { criarTarefa, enfileirar, pausaGeral, reenfileirar } from '../../../lib/filas';
@@ -180,7 +181,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     if (c === 'relatorios' && m === 'POST') {
       const caso = await um('select * from casos where id=$1', [id]);
       if (!caso) throw new Erro('caso não encontrado', 404);
-      const capturas = await q(`select x.id,x.url_final,x.capturado_em,x.hash,x.ferramenta,x.texto,x.original,f.titulo from capturas x
+      const capturas = await q(`select x.id,x.url_final,x.capturado_em,x.hash,x.ferramenta,x.texto,x.original,x.print_hash,x.print_em,f.titulo from capturas x
         join fontes f on f.id=x.fonte_id where x.caso_id=$1 order by x.id`, [id]);
       const html = montarRelatorio({
         caso: { ...caso, consultas: (await q('select distinct consulta from fontes where caso_id=$1 and consulta is not null order by 1', [id])).map((x) => x.consulta) }, capturas: capturas.map((x) => ({ ...x, original: undefined, original_sha: x.original ? sha256(gunzipSync(x.original)) : null })),
@@ -217,7 +218,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         pontos,
         fios: await q('select * from fios where caso_id=$1', [id]),
         elos: await q('select de,para from elos where caso_id=$1', [id]),
-        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, a.como_sabe, a.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id
+        apoios: await q(`select a.ponto_id, t.id trecho_id, t.texto, t.repete, a.como_sabe, a.como_prova, f.autor, f.url, f.titulo, f.origem, f.publicado_em, x.id captura_id, x.ferramenta, x.url_final, x.print_em
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
         relacoes: await q('select r.* from relacoes r join pontos p on p.id=r.de where p.caso_id=$1 order by r.id', [id]),
         combinacoes: await q('select * from combinacoes where caso_id=$1 order by id', [id]),
@@ -287,13 +288,23 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
   }
 
+  if (a === 'capturas' && b && c === 'print') {
+    if (m === 'POST') {
+      await guardarPrint(id).catch((e) => { throw new Erro(`não consegui tirar o print: ${e.message.slice(0, 200)}`); });
+      return { ok: true };
+    }
+    const x = await um('select print from capturas where id=$1 and print is not null', [id]);
+    if (!x) throw new Erro('sem print', 404);
+    return new Response(new Uint8Array(x.print), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff' } });
+  }
+
   if (a === 'relatorios' && b && c === 'pacote' && m === 'GET') {
     const r = await um('select caso_id,html,criado_em from relatorios where id=$1', [id]);
     if (!r) throw new Erro('relatório não encontrado', 404);
     // Só o que já existia quando o relatório saiu, na mesma ordem do anexo dele.
-    const capturas = await q('select texto,original from capturas where caso_id=$1 and capturado_em<=$2 order by id', [r.caso_id, r.criado_em]);
+    const capturas = await q('select texto,original,case when print_em<=$2 then print end print from capturas where caso_id=$1 and capturado_em<=$2 order by id', [r.caso_id, r.criado_em]);
     const material = await q('select id,nome,bytes,conteudo from material where caso_id=$1 and criado_em<=$2 order by id', [r.caso_id, r.criado_em]);
-    const dados = montarPacote(r.html, capturas.map((x) => ({ texto: x.texto, original: x.original ? gunzipSync(x.original) : null })), material as any);
+    const dados = montarPacote(r.html, capturas.map((x) => ({ texto: x.texto, original: x.original ? gunzipSync(x.original) : null, print: x.print })), material as any);
     return new Response(new Uint8Array(dados), { headers: { 'content-type': 'application/zip', 'x-content-type-options': 'nosniff',
       'content-disposition': `attachment; filename="pacote-caso-${r.caso_id}-${id}.zip"` } });
   }

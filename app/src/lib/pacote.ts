@@ -33,16 +33,18 @@ export const nomeSeguro = (n: string) => n.replace(/[^\p{L}\p{N}._ -]+/gu, '_').
 const LEIAME = `relatorio.html  o relatório, igual ao baixado sozinho
 originais/      cada página como foi baixada (A1, A2... como no anexo do relatório)
 texto/          o texto que foi lido de cada uma
+prints/         a imagem de cada página, tirada em visita própria (data no relatório)
 material/       o que quem investiga enviou
 SHA256SUMS      o código de cada arquivo. Para conferir: sha256sum -c SHA256SUMS
 
 ATENÇÃO: os originais são páginas de terceiros e podem ter scripts. Abra sem conexão ou leia o texto.
 `;
 
-export function montarPacote(html: string, capturas: { texto: string; original: Buffer | null }[], material: { id: number; nome: string | null; bytes: Buffer | null; conteudo: string | null }[]) {
+export function montarPacote(html: string, capturas: { texto: string; original: Buffer | null; print?: Buffer | null }[], material: { id: number; nome: string | null; bytes: Buffer | null; conteudo: string | null }[]) {
   const arquivos: Arquivo[] = [{ nome: 'relatorio.html', dados: Buffer.from(html, 'utf8') }];
   capturas.forEach((c, i) => {
     if (c.original) arquivos.push({ nome: `originais/A${i + 1}.${extensao(c.original)}`, dados: c.original });
+    if (c.print) arquivos.push({ nome: `prints/A${i + 1}.jpg`, dados: c.print });
     arquivos.push({ nome: `texto/A${i + 1}.txt`, dados: Buffer.from(c.texto, 'utf8') });
   });
   for (const m of material) {
