@@ -3,6 +3,7 @@ import { BlockList, isIP } from 'node:net';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import type { Page } from 'playwright-core';
+import { abrirFiltro } from './filtro';
 
 const AGENTE = 'XeroqueRomes/0.1 (pesquisa pessoal)';
 const MAX_BYTES = 5_000_000;
@@ -15,15 +16,22 @@ for (const [r, m] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127
 for (const [r, m] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96]] as const)
   internos.addSubnet(r, m, 'ipv6');
 
-export async function enderecoPublico(url: string) {
+/** O IP a que ligar, só se todos os endereços do nome forem públicos. */
+async function ipPublico(nome: string) {
   try {
-    const u = new URL(url);
-    if (!['http:', 'https:'].includes(u.protocol)) return false;
-    const host = u.hostname.replace(/^\[|\]$/g, '');
+    const host = nome.replace(/^\[|\]$/g, '');
     const ips = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
-    return ips.length > 0 && ips.every((i) => !internos.check(i.address, isIP(i.address) === 6 ? 'ipv6' : 'ipv4'));
-  } catch { return false; }
+    if (!ips.length || !ips.every((i) => !internos.check(i.address, isIP(i.address) === 6 ? 'ipv6' : 'ipv4'))) return null;
+    return (ips.find((i) => isIP(i.address) === 4) ?? ips[0]).address;
+  } catch { return null; }
 }
+
+export async function enderecoPublico(url: string) {
+  const u = URL.parse(url);
+  return !!u && ['http:', 'https:'].includes(u.protocol) && !!(await ipPublico(u.hostname));
+}
+
+let filtro: ReturnType<typeof abrirFiltro> | undefined;
 
 const robos = new Map<string, { permite: boolean; caminho: string }[]>();
 async function robotsPermite(url: string) {
@@ -32,7 +40,15 @@ async function robotsPermite(url: string) {
   if (!regras) {
     regras = [];
     try {
-      const r = await fetch(`${u.origin}/robots.txt`, { headers: { 'user-agent': AGENTE }, signal: AbortSignal.timeout(15_000), redirect: 'follow' });
+      // Segue os redirecionamentos um a um: o site não pode mandar o pedido para a rede local.
+      let endereco = `${u.origin}/robots.txt`, r: Response;
+      for (let salto = 0; ; salto++) {
+        if (salto > 4 || !(await enderecoPublico(endereco))) throw new Error('robots.txt inacessível');
+        r = await fetch(endereco, { headers: { 'user-agent': AGENTE }, signal: AbortSignal.timeout(15_000), redirect: 'manual' });
+        const para = r.status >= 300 && r.status < 400 && r.headers.get('location');
+        if (!para) break;
+        endereco = new URL(para, endereco).href;
+      }
       if (r.status === 401 || r.status === 403) regras.push({ permite: false, caminho: '/' });
       else if (r.ok) {
         let vale = false, emAgentes = false;
@@ -96,7 +112,10 @@ const vez: Record<'ler' | 'print', Promise<unknown>> = { ler: Promise.resolve(),
 function noNavegador<T>(fila: 'ler' | 'print', url: string, semBaixar: string[], usar: (pagina: Page) => Promise<T>): Promise<T> {
   const rodar = async () => {
     const { chromium } = await import('playwright-core');
-    const nav = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'] });
+    // Redirecionamentos não passam pela rota do navegador: quem barra a rede local é o filtro, por onde tudo sai.
+    const nav = await chromium.launch({ executablePath: process.env.CHROMIUM,
+      proxy: { server: (await (filtro ??= abrirFiltro(ipPublico))).url, bypass: '<-loopback>' },
+      args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] });
     try {
       const pagina = await (await nav.newContext({ userAgent: AGENTE, serviceWorkers: 'block' })).newPage();
       await pagina.route('**/*', async (rota) => {
@@ -104,15 +123,10 @@ function noNavegador<T>(fila: 'ler' | 'print', url: string, semBaixar: string[],
         if (semBaixar.includes(req.resourceType()) || !(await enderecoPublico(req.url()))) return rota.abort();
         return rota.continue();
       });
-      // Redirecionamentos não passam pela rota: confere tudo o que respondeu, para a rede local não sair no print.
-      const respostas: Promise<boolean>[] = [];
-      pagina.on('response', (r) => { if (/^https?:/.test(r.url())) respostas.push(enderecoPublico(r.url())); });
       await pagina.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
       await pagina.waitForTimeout(2500);
       if (!(await enderecoPublico(pagina.url()))) throw new Error('redirecionou para endereço não público');
-      const saida = await usar(pagina);
-      if ((await Promise.all(respostas)).includes(false)) throw new Error('a página tentou alcançar um endereço não público');
-      return saida;
+      return await usar(pagina);
     } finally { await nav.close(); }
   };
   const p = vez[fila].then(rodar, rodar);
