@@ -15,10 +15,10 @@ test('liga pelo autor ou pelo nome inteiro no texto', () => {
 });
 
 test('só vira pessoa o que é nome de gente', () => {
-  assert.deepEqual(nomesDePessoa('TNOnline; Delegado Jonas Avelar (Polícia Civil do Paraná)'), ['Jonas Avelar']);
-  assert.deepEqual(nomesDePessoa('Família de Isis; Cláudio Dalledone'), ['Cláudio Dalledone']);
-  assert.deepEqual(nomesDePessoa('Isis Victoria Mizerski'), ['Isis Victoria Mizerski']);
-  for (const n of ['Adolescente', 'Menina', 'Polícia Civil do Paraná', 'G1', 'Globoplay', 'Da Redação', 'Defesa de Marcos', 'Especialista', 'PCPR', 'O Globo',
+  assert.deepEqual(nomesDePessoa('Portal Exemplo; Delegado João Modelo (Polícia Civil do Paraná)'), ['João Modelo']);
+  assert.deepEqual(nomesDePessoa('Família de Ana; Carlos Exemplo'), ['Carlos Exemplo']);
+  assert.deepEqual(nomesDePessoa('Maria Vitória Fictícia'), ['Maria Vitória Fictícia']);
+  for (const n of ['Adolescente', 'Menina', 'Polícia Civil do Paraná', 'G1', 'Globoplay', 'Da Redação', 'Defesa de José', 'Especialista', 'PCPR', 'O Globo',
     'TV Exemplo (citado pelo exemplo.com.br); Sesp (Secretaria da Segurança Pública)', 'Rede Globo', 'Canal Record', '1º Batalhão da Polícia Militar'])
     assert.deepEqual(nomesDePessoa(n), [], n);
 });

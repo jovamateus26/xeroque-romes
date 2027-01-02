@@ -34,7 +34,7 @@ export const organizacoesDe = (bruto: string | null | undefined) => (String(brut
   .filter((s) => /^[\p{Lu}\p{N}]/u.test(s) && !TITULOS.test(s) && !/^(fam[ií]lia|defesa|da reda)/i.test(s) && (ORGANIZACAO.test(chaveNome(s.replace(/\([^)]*\)/g, ' '))) || (/^\S{2,8}\s*\(\p{Lu}/u.test(s) && ORGANIZACAO.test(chaveNome(s)))))
   .map(organizacao).filter((x) => x !== null);
 
-/** Os nomes de pessoas dentro de um texto de autoria: "TNOnline; Delegado Jonas Avelar (PCPR)" vira só "Jonas Avelar".
+/** Os nomes de pessoas dentro de um texto de autoria: "Portal Exemplo; Delegado João Modelo (PCPR)" vira só "João Modelo".
  *  shortcut: exige nome e sobrenome, então apelido ou nome único fica de fora; rever se fizer falta. */
 export function nomesDePessoa(bruto: string | null | undefined): string[] {
   return String(bruto ?? '').replace(/\([^)]*\)/g, ' ').split(/[;,/|]/).map((s) => s.replace(/\s+/g, ' ').trim().replace(TITULOS, ''))
