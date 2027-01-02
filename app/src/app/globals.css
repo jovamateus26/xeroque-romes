@@ -117,17 +117,14 @@ form.lauda > details { border-top:1px solid var(--borda); } form.lauda > details
 /* duas tramas desencontradas dão o torcido */
 .corda .trama { stroke:#1a0c02; stroke-width:calc(var(--e) * .8); stroke-dasharray:calc(var(--e) * .28) calc(var(--e) * .8); stroke-linecap:butt; opacity:.36; }
 .corda .trama.clara { stroke:#fff; stroke-width:calc(var(--e) * .45); stroke-dashoffset:calc(var(--e) * .5); opacity:.5; }
-.corda:is(.nao-confirmada, .sugerida) :is(.contorno, .corpo) { stroke-dasharray:calc(var(--e) * 4) calc(var(--e) * 1.3); stroke-linecap:butt; }
-/* a trama só nos pedaços de fio: cinco voltas e o vão */
-.corda:is(.nao-confirmada, .sugerida) .trama { stroke-dasharray:calc(var(--e) * 0.28) calc(var(--e) * 0.52) calc(var(--e) * 0.28) calc(var(--e) * 0.52) calc(var(--e) * 0.28) calc(var(--e) * 0.52) calc(var(--e) * 0.28) calc(var(--e) * 0.52) calc(var(--e) * 0.28) calc(var(--e) * 1.82); }
-.corda:is(.nao-confirmada, .sugerida) .trama.clara { stroke-dasharray:0 calc(var(--e) * 0.4) calc(var(--e) * 0.28) calc(var(--e) * 0.52) calc(var(--e) * 0.28) calc(var(--e) * 0.52) calc(var(--e) * 0.28) calc(var(--e) * 0.52) calc(var(--e) * 0.28) calc(var(--e) * 2.22); stroke-dashoffset:0; }
 .apagada { opacity:.5; }
 .corda .pega { stroke:transparent; stroke-width:max(18px, calc(var(--tela) * 12)); cursor:pointer; pointer-events:stroke; }
 .laco { pointer-events:none; } .laco circle { r:calc(var(--e) * .95); stroke:#2a1608; stroke-width:calc(var(--e) * .28); }
 .placa { pointer-events:none; } .placa rect { fill:#fdf6e3; stroke:#2a1608; filter:drop-shadow(1px 2px 1px #0006); } .tabuleiro .placa text { font:700 14px system-ui,sans-serif; fill:#14110d; }
+.tabuleiro .placa .visto { fill:#1f7a45; } .selo-certo circle { fill:#1f7a45; stroke:#f4f1e8; stroke-width:2; filter:drop-shadow(1px 2px 1px #0006); } .tabuleiro .selo-certo text { fill:#fff; font-size:16px; }
 /* foco: o resto fica na sombra */
 .no, .pessoa, .alfinete, .placa { transition:filter .2s; } :is(.no, .pessoa, .alfinete, .placa).fora { filter:brightness(.5) saturate(.6); } :is(.corda, .laco).fora { opacity:.22; }
-.fantasma { fill:none; stroke:#fff; stroke-width:2.5; stroke-dasharray:6 6; pointer-events:none; }
+.fantasma { fill:none; stroke:#fff; stroke-width:4; opacity:.7; pointer-events:none; }
 .alfinete { pointer-events:none; } .alfinete .sombra { fill:#1a0c02; opacity:.38; }
 .topo-caso { position:absolute; left:26px; top:26px; max-width:min(420px,calc(100vw - 110px)); background:#17120dd9; color:#f3ece0; padding:8px 14px; border-radius:8px; box-shadow:0 2px 8px #0007; }
 .topo-caso summary { color:inherit; } .titulo-caso { font-size:16px; font-weight:600; } .pergunta { color:#cdc3b3; font-size:14px; margin-top:4px; } .estado { font-size:13px; color:#cdc3b3; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }

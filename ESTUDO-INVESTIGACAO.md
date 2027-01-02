@@ -234,7 +234,7 @@ Manter o visual e a árvore que você aprovou. O padrão entra como camada de in
 
 **Tipos de ponto** 💡: pessoa, organização, local, evento, documento, objeto ou veículo, conta ou contato digital, alegação, hipótese.
 
-**Convenção de linha** ✅ (manual da UNODC): **contínua** para vínculo confirmado, **tracejada** para suspeito. Confirmado é o avaliado como **A1, A2, B1 ou B2**; qualquer outra nota é não confirmado. Podemos adotar a regra como está 💡.
+**Convenção de linha** ✅ (manual da UNODC): **contínua** para vínculo confirmado, **tracejada** para suspeito. Confirmado é o avaliado como **A1, A2, B1 ou B2**; qualquer outra nota é não confirmado. No quadro (02/01/2027, decisão sua 💡) todo fio é barbante inteiro e o **confirmado leva um selo ✓ verde**; sem selo, é não confirmado. A regra das notas é a mesma, só o sinal é diferente do manual.
 
 **Inferência** ✅ (mesmo manual): parte das **premissas** e só depois chega à conclusão, nunca o contrário. A dedução no quadro deve sempre mostrar as premissas.
 
@@ -305,7 +305,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 |---|---|---|
 | Finalidade e perfil do caso | **Feito:** ficha do caso, opcional, com aviso por perfil (perfis criados e editados por você, que orientam a IA nas buscas, na leitura e nas ligações); prazo vencido avisa e permite descartar | |
 | Nota de fonte e conteúdo | **Feito:** A–F / 1–6, com sugestão para o conteúdo | Confirmar contradições em caso real |
-| Confirmado ou suspeito | **Feito:** fio contínuo (A1, A2, B1, B2) ou tracejado; organização não usa mais tracejado | Fios de pessoa a ponto são menção, finos e contínuos; ligação entre pessoas é marcada por você, presa a um ponto com fonte |
+| Confirmado ou suspeito | **Feito:** selo ✓ no fio confirmado (A1, A2, B1, B2); sem selo, não confirmado | Fios de pessoa a ponto são menção, finos e sem selo; ligação entre pessoas é marcada por você, presa a um ponto com fonte |
 | Como a fonte sabe, fontes independentes, contradições | **Feito**, só com modelo na nuvem | Revisar a precisão: a IA pode errar a classificação |
 | Registro da coleta | URL final, data, hash, ferramenta, original e print da página (visita própria, com data e hash) | Quem coletou, conferir o hash depois |
 | Trilha de decisões | Separa código, IA e você | Impedir edição, exportar, registrar acessos |
@@ -319,7 +319,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 
 - [x] Avaliação das notícias (seções 6.1 e 7) e provedor NVIDIA (falta a chave para testar)
 - [x] Ficha do caso
-- [x] Linhas contínua ou tracejada
+- [x] Linhas confirmadas ou não (selo ✓ desde 02/01/2027; antes, contínua ou tracejada)
 - [x] Tipos de ponto, data do fato e linha do tempo
 - [x] Tipos de relação entre os pontos
 - [x] Relatório com anexos (URL, data, hash)

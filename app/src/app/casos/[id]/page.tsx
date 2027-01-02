@@ -168,7 +168,7 @@ function Ajuda() {
         <li>Arraste para um lugar vazio para só mudar de posição. Arraste o fundo para andar; a roda aproxima.</li>
         <li>Clique num fio de dedução para desfazer a ligação. Clique num ponto para ver o cartão.</li>
         <li>No cartão: criar linha de investigação, aprofundar (só ali há busca nova), desligar.</li>
-        <li><b>Fio contínuo</b>: confirmado (nota A1, A2, B1 ou B2). <b>Tracejado</b>: não confirmado. Dê as notas no cartão do ponto. O fio de um assunto ou dedução só fica contínuo se tudo o que o sustenta for confirmado.</li>
+        <li><b>Selo ✓ verde</b> no fio: confirmado (nota A1, A2, B1 ou B2). <b>Sem selo</b>: não confirmado. Dê as notas no cartão do ponto. O fio de um assunto ou dedução só ganha o selo se tudo o que o sustenta for confirmado.</li>
         <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Papel escurecido: desligado. A cor do fio indica o assunto.</li>
       </ul>
   );

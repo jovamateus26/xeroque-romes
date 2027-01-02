@@ -36,7 +36,7 @@ const giro = (id: number) => ((id * 47) % 7) - 3;
 const rasgado = (w: number, h: number) => `M${-w / 2} ${-h / 2} H${w / 2} V${h / 2 - 4}`
   + Array.from({ length: 12 }, (_, i) => ` L${w / 2 - ((i + 1) * w) / 12} ${h / 2 - (i % 2 ? 6 : 0)}`).join('') + ' Z';
 
-type Fio = { k: string; de: number; para: number; pts: XY[]; cor: string; classe: string; elo?: boolean };
+type Fio = { k: string; de: number; para: number; pts: XY[]; cor: string; classe: string; elo?: boolean; certo?: boolean };
 
 export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, verOrgs }: {
   id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean; verPessoas: boolean; verOrgs: boolean;
@@ -197,7 +197,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
 
   const obst: Caixa[] = [...pos.values()];
   const c = (i: number) => pos.get(i)!;
-  const estilo = (p: number) => `${conta.has(p) ? '' : ' apagada'}${confirmado(p, todos, conta) ? '' : ' nao-confirmada'}`;
+  const estilo = (p: number) => (conta.has(p) ? '' : ' apagada');
   const nivel = (p: Ponto) => { let n = 0; for (let a: Ponto | undefined = p; a && a.sob !== null && porId.has(a.sob) && n < 20; a = porId.get(a.sob)) n++; return n; };
   const elos = (dados.elos as { de: number; para: number }[]).filter((e) => porId.has(e.de) && porId.has(e.para));
   const saida = saidas(pontos.map((p) => ({ id: p.id, sob: p.sob, deducao: p.tipo === 'deducao' })), pos);
@@ -206,18 +206,18 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
     // Cada assunto ou informação tem um fio só: o do pai. O do centro organiza o caso, não afirma ligação.
     ...pontos.filter((p) => p.tipo !== 'deducao').map((p) => {
       const para = p.sob !== null && porId.has(p.sob) ? p.sob : CENTRO;
-      return { k: `${p.id}-${para}`, de: p.id, para, pts: rota(c(para), c(p.id), obst, 0, saida.get(p.id)), cor: cor(p.id), classe: `n${Math.min(2, nivel(p))}${estilo(p.id)}` };
+      return { k: `${p.id}-${para}`, de: p.id, para, certo: confirmado(p.id, todos, conta), pts: rota(c(para), c(p.id), obst, 0, saida.get(p.id)), cor: cor(p.id), classe: `n${Math.min(2, nivel(p))}${estilo(p.id)}` };
     }),
     ...elos.map((e) => {
       const bases = elos.filter((o) => o.para === e.para).sort((a, b) => c(a.de).x - c(b.de).x), sugerida = porId.get(e.para)!.estado !== 'confirmado';
-      return { k: `${e.de}-${e.para}`, de: e.de, para: e.para, elo: true, cor: sugerida ? SUGERIDA : cor(e.de), pts: rotaPremissa(c(e.de), c(e.para), bases.indexOf(e), bases.length, obst),
-        classe: `n1${estilo(e.de)}${sugerida ? ' sugerida' : ''}${conta.has(e.para) ? '' : ' apagada'}` };
+      return { k: `${e.de}-${e.para}`, de: e.de, para: e.para, elo: true, certo: !sugerida && confirmado(e.de, todos, conta), cor: sugerida ? SUGERIDA : cor(e.de), pts: rotaPremissa(c(e.de), c(e.para), bases.indexOf(e), bases.length, obst),
+        classe: `n1${estilo(e.de)}${conta.has(e.para) ? '' : ' apagada'}` };
     }),
   ];
   const relacoes: (Fio & { nome: string; placa: Caixa })[] = [];
   const relacionar = (k: string, de: number, para: number, nome: string, certa: boolean) => {
     const i = relacoes.length, dy = -0.12 - (i % 4) * 0.09, pts = rota(c(de), c(para), obst, dy, dy, (i % 4) * 18);
-    relacoes.push({ k, de, para, pts, nome, cor: NEUTRO, classe: `relacao${certa ? '' : ' nao-confirmada'}`, placa: etiqueta(pts, nome.length * 8 + 18, 24, [...obst, ...relacoes.map((r) => r.placa)]) });
+    relacoes.push({ k, de, para, pts, nome, cor: NEUTRO, classe: 'relacao', certo: certa, placa: etiqueta(pts, nome.length * 8 + (certa ? 36 : 18), 24, [...obst, ...relacoes.map((r) => r.placa)]) });
   };
   for (const r of dados.relacoes ?? []) if (porId.has(r.de) && porId.has(r.para)) relacionar(`r${r.id}`, r.de, r.para, RELACOES[r.tipo] ?? r.tipo, r.confirmada);
   for (const r of dados.vinculos ?? []) {
@@ -343,7 +343,8 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
         {acesosFios.map(corda)}
         {[...fios, ...relacoes, ...acesosFios].map(nosDo)}
         {relacoes.map((r) => <g key={`e${r.k}`} className={`placa${fora(r.de, r.para)}`} transform={`translate(${r.placa.x} ${r.placa.y})`}>
-          <rect x={-r.placa.w / 2} y={-12} width={r.placa.w} height={24} rx={3} /><text y={5} textAnchor="middle">{r.nome}</text></g>)}
+          <rect x={-r.placa.w / 2} y={-12} width={r.placa.w} height={24} rx={3} /><text y={5} textAnchor="middle">{r.nome}{r.certo && <tspan className="visto"> ✓</tspan>}</text></g>)}
+        {fios.filter((f) => f.certo).map((f) => { const s = etiqueta(f.pts, 24, 24, obst); return <g key={`v${f.k}`} className={`placa selo-certo${fora(f.de, f.para)}`} transform={`translate(${s.x} ${s.y})`}><circle r={12} /><text y={6} textAnchor="middle">✓</text></g>; })}
         {arrasto && arrasto.id > 0 && <path d={caminho(solto(arrasto.de, arrasto.para))} className="fantasma" />}
         {/* O alfinete prende o papel; os fios se amarram nas bordas. */}
         {[...pontos.map((p) => ({ i: p.id, x: 0, e: papeis.get(p.id)!.e, cor: cor(p.id) })), ...gente.map((x) => ({ i: chave(x), x: x.tipo === 'organizacao' ? x.w / 2 - 14 : 0, e: x.e, cor: CORES[x.tipo === 'organizacao' ? 1 : 0] })),
