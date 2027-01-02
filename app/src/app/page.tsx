@@ -31,11 +31,14 @@ export default function Casos() {
           <h2 style={{ marginTop: 0 }}>Novo caso</h2>
           <label>Título<input name="titulo" required /></label>
           <label>Afirmação a investigar<textarea name="alegacao" required /></label>
+          <details>
+            <summary>Links, texto e documentos que você já tem (opcional)</summary>
           <div className="grade">
             <label>Links (um por linha)<textarea name="links" /></label>
             <label>Texto colado (post, matéria, anotação)<textarea name="texto" /></label>
           </div>
           <label>Documentos (PDF, texto ou print)<input type="file" name="arquivos" multiple accept=".pdf,.txt,.md,.csv,image/png,image/jpeg,image/webp" /></label>
+          </details>
           <details>
             <summary>Ficha do caso: perfil, finalidade e escopo (opcional)</summary>
             <CamposFicha />
@@ -63,7 +66,7 @@ export default function Casos() {
               <small className="fim">{hora(c.criado_em)}</small></div>
             <div>{c.alegacao}</div>
             <PrazoVencido id={c.id} titulo={c.titulo} ficha={c.ficha} depois={() => { recarregar(); descartes.recarregar(); }} />
-            <small>{c.tarefas - c.abertas}/{c.tarefas} tarefas · {c.capturas} páginas guardadas · {c.pontos} pontos</small>
+            <small>{c.pontos} pontos · {c.capturas} páginas guardadas{c.abertas ? ` · ${c.abertas} tarefa(s) em andamento` : ''}</small>
           </div>
         </Link>
       ))}
