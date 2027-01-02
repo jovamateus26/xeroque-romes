@@ -562,6 +562,8 @@ export async function ligarPontos(casoId: number, a: number, b: number) {
       // Para um assunto, o ponto passa a nascer do caso; para um ponto promovido, passa a nascer dele.
       await q("update pontos set linha=$2, de_info=(select id from pontos where id=$2 and tipo<>'linha') where id=$1", [a, b]);
       await relinhar(a, b);
+      // O ramo perde o lugar guardado: vai para perto da linha nova.
+      await q('with recursive ramo(id) as (select $1::int union select p.id from pontos p join ramo r on p.de_info=r.id) update pontos set pos=null where id in (select id from ramo)', [a]);
       await q('update pontos set aberto=true where id=$1', [b]);
       await decidiu({ casoId, quem: 'voce', acao: `mover o ponto ${a} para a linha ${b}` });
       return b;

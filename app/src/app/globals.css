@@ -106,16 +106,25 @@ form.lauda > details { border-top:1px solid var(--borda); } form.lauda > details
 .no.desligado .corpo-no { filter:brightness(.68) saturate(.55); } .no.descartado { opacity:.35; }
 .no.pensando .corpo-no { animation:pulsa 1s infinite; }
 @keyframes surge { from { opacity:0; transform:scale(.9); } }
-.linha-fio path { fill:none; stroke-linecap:round; pointer-events:none; }
-.linha-fio .corpo { stroke-width:3.2; }
-.linha-fio .sombra { stroke:#1a0c02; stroke-width:3.4; opacity:.28; transform:translate(3px,6px); }
-.linha-fio .trama { stroke:#fff; stroke-width:1.1; stroke-dasharray:2 4; stroke-linecap:butt; opacity:.38; }
-.linha-fio.nao-confirmada :is(.corpo, .sombra), .linha-fio.sugerida :is(.corpo, .sombra) { stroke-dasharray:11 8; } .linha-fio:is(.nao-confirmada, .sugerida) .trama { display:none; }
-.linha-fio.apagada { opacity:.5; }
-.linha-fio .pega { stroke:transparent; stroke-width:12; cursor:pointer; pointer-events:stroke; }
-.relacao { pointer-events:none; } .relacao path { fill:none; stroke:#14110d; stroke-width:1.8; opacity:.75; } .relacao.nao-confirmada path { stroke-dasharray:3 5; }
-.tabuleiro .relacao text { font-size:12px; font-weight:700; fill:#14110d; stroke:#fdf6e3; stroke-width:4px; paint-order:stroke; }
-.fantasma { fill:none; stroke:#fff; stroke-width:2.5; stroke-dasharray:6 6; pointer-events:none; }
+/* barbante: a espessura cresce com a importância e nunca fica fina demais na tela (--tela = 1 pixel da tela) */
+.corda path { fill:none; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+.corda, .laco { --e:max(6px, calc(var(--tela) * 3.4)); transition:opacity .2s; }
+:is(.corda, .laco).n0 { --e:max(8.5px, calc(var(--tela) * 4.6)); } :is(.corda, .laco).n2 { --e:max(5px, calc(var(--tela) * 2.8)); }
+:is(.corda, .laco):is(.preso, .relacao) { --e:max(4px, calc(var(--tela) * 2.4)); }
+.corda .sombra { stroke:#1a0c02; stroke-width:var(--e); opacity:.38; transform:translate(3px,6px); }
+.corda .contorno { stroke:#2a1608; stroke-width:calc(var(--e) * 1.45); }
+.corda .corpo { stroke-width:var(--e); }
+/* duas tramas desencontradas dão o torcido */
+.corda .trama { stroke:#1a0c02; stroke-width:calc(var(--e) * .8); stroke-dasharray:calc(var(--e) * .28) calc(var(--e) * .8); stroke-linecap:butt; opacity:.36; }
+.corda .trama.clara { stroke:#fff; stroke-width:calc(var(--e) * .45); stroke-dashoffset:calc(var(--e) * .5); opacity:.5; }
+.apagada { opacity:.5; }
+.corda .pega { stroke:transparent; stroke-width:max(18px, calc(var(--tela) * 12)); cursor:pointer; pointer-events:stroke; }
+.laco { pointer-events:none; } .laco circle { r:calc(var(--e) * .95); stroke:#2a1608; stroke-width:calc(var(--e) * .28); }
+.placa { pointer-events:none; } .placa rect { fill:#fdf6e3; stroke:#2a1608; filter:drop-shadow(1px 2px 1px #0006); } .tabuleiro .placa text { font:700 14px system-ui,sans-serif; fill:#14110d; }
+.tabuleiro .placa .visto { fill:#1f7a45; } .selo-certo circle { fill:#1f7a45; stroke:#f4f1e8; stroke-width:2; filter:drop-shadow(1px 2px 1px #0006); } .tabuleiro .selo-certo text { fill:#fff; font-size:16px; }
+/* foco: o resto fica na sombra */
+.no, .pessoa, .alfinete, .placa { transition:filter .2s; } :is(.no, .pessoa, .alfinete, .placa).fora { filter:brightness(.5) saturate(.6); } :is(.corda, .laco).fora { opacity:.22; }
+.fantasma { fill:none; stroke:#fff; stroke-width:4; opacity:.7; pointer-events:none; }
 .alfinete { pointer-events:none; } .alfinete .sombra { fill:#1a0c02; opacity:.38; }
 .topo-caso { position:absolute; left:26px; top:26px; max-width:min(420px,calc(100vw - 110px)); background:#17120dd9; color:#f3ece0; padding:8px 14px; border-radius:8px; box-shadow:0 2px 8px #0007; }
 .topo-caso summary { color:inherit; } .titulo-caso { font-size:16px; font-weight:600; } .pergunta { color:#cdc3b3; font-size:14px; margin-top:4px; } .estado { font-size:13px; color:#cdc3b3; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
@@ -123,7 +132,9 @@ form.lauda > details { border-top:1px solid var(--borda); } form.lauda > details
 .ponto-vivo { width:8px; height:8px; border-radius:99px; background:#e0b04b; animation:pulsa 1s infinite; }
 .flutua { position:absolute; cursor:auto; user-select:text; z-index:1; }
 .enquadrar { right:26px; bottom:26px; width:42px; height:42px; margin:0; padding:0; font-size:18px; background:#17120dd9; border-color:#0000; color:#f3ece0; }
+.organizar { left:26px; bottom:26px; height:42px; margin:0; background:#17120dd9; border-color:#0000; color:#f3ece0; }
 .desfazer { display:flex; gap:4px; }
+.aviso-arrumar { position:absolute; z-index:1; left:26px; bottom:26px; display:flex; gap:8px; align-items:center; background:#17120dd9; color:#f3ece0; padding:6px 8px 6px 14px; border-radius:8px; } .aviso-arrumar button { margin:0; padding:4px 10px; }
 .centro-quadro { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); max-width:440px; text-align:center; } .centro-quadro.vazio { color:#2b180d; font-weight:600; }
 .gaveta { position:absolute; z-index:2; right:0; top:0; bottom:0; width:min(560px,100vw); overflow:auto; padding:0 24px 24px; box-shadow:-12px 0 40px #0009; }
 .gaveta > .linha:first-child { position:sticky; top:0; z-index:1; margin:0 -24px 12px; padding:16px 24px 12px; background:var(--fundo); border-bottom:1px solid var(--borda); } .gaveta > .linha h2 { font-size:22px; }
@@ -161,12 +172,12 @@ form.lauda > details { border-top:1px solid var(--borda); } form.lauda > details
 /* polaroides */
 .tabuleiro .pessoa { cursor:pointer; } .pessoa .folha { fill:#f4f1e8; } .pessoa.aceso .folha { stroke:#a3202a; stroke-width:3; }
 .pessoa .sem-foto { fill:#8d8a82; } .tabuleiro .pessoa .vulto { fill:#5f5c56; } .pessoa image { filter:contrast(.95) saturate(.8) sepia(.12); } .tabuleiro .pessoa .nome { font:600 19px var(--mao),cursive; }
-.tabuleiro .fio-pessoa { fill:none; stroke:#a3202a; stroke-width:1.8; opacity:.5; pointer-events:none; filter:drop-shadow(2px 4px 1px #0005); }
-.tabuleiro .fio-pessoa.org { stroke:#27507a; stroke-dasharray:7 5; }
+
+
 /* organizações: cartão com faixa, para não confundir com as polaroides */
 .org .faixa { fill:#4a4f57; } .org.imprensa .faixa { fill:#7a3b12; } .org.publico .faixa { fill:#1f4468; }
 .tabuleiro .org .ramo { font:700 11px system-ui,sans-serif; letter-spacing:.08em; fill:#fff; } .tabuleiro .org .razao { font:700 17px var(--jornal),Georgia,serif; fill:#1f1c17; }
-.tabuleiro .fio-pessoa.aceso { opacity:1; stroke-width:3; }
+
 .ficha-pessoa img { width:100%; max-height:200px; object-fit:contain; } .ficha-pessoa .dito { margin:6px 0; } .ficha-pessoa h3 { margin:10px 0 4px; font-size:14px; }
 .tabuleiro .pessoa .duvida { font-size:22px; font-weight:700; fill:#fff; stroke:#a3202a; stroke-width:5px; paint-order:stroke; }
 .dica { margin:6px 0; } .dica summary { cursor:pointer; font-size:13px; opacity:.8; }

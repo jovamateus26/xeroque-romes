@@ -230,9 +230,11 @@ Manter o visual e a árvore que você aprovou. O padrão entra como camada de in
 
 **Centro** 💡 (02/01/2027): a pessoa, organização ou tema principal no meio, os assuntos saindo dos dois lados e as deduções embaixo. O fio do centro só organiza, sem rótulo: o centro pode ser a vítima. Cada pessoa tem um fio só; as outras menções acendem ao clicar. A conclusão virou o resumo, num painel ao lado.
 
+**Organização** 💡 (02/01/2027): os assuntos com mais material ficam maiores e mais perto do centro; detalhes, pessoas e organizações ficam menores. O tamanho conta informações e fontes independentes, **não** diz que algo é verdade. O fio é mais grosso perto do centro e tem a cor do assunto em todo o ramo; nenhum papel cobre outro. O quadro se organiza sozinho, com os fios curtos, até você arrastar algo; aí tudo fica guardado onde está, só o que é novo procura lugar perto do pai, e o botão **Organizar tudo** refaz (com desfazer). Clicar acende o caminho até o centro. O cálculo está em `app/src/lib/quadro.ts`, com testes.
+
 **Tipos de ponto** 💡: pessoa, organização, local, evento, documento, objeto ou veículo, conta ou contato digital, alegação, hipótese.
 
-**Convenção de linha** ✅ (manual da UNODC): **contínua** para vínculo confirmado, **tracejada** para suspeito. Confirmado é o avaliado como **A1, A2, B1 ou B2**; qualquer outra nota é não confirmado. Podemos adotar a regra como está 💡.
+**Convenção de linha** ✅ (manual da UNODC): **contínua** para vínculo confirmado, **tracejada** para suspeito. Confirmado é o avaliado como **A1, A2, B1 ou B2**; qualquer outra nota é não confirmado. No quadro (02/01/2027, decisão sua 💡) todo fio é barbante inteiro e o **confirmado leva um selo ✓ verde**; sem selo, é não confirmado. A regra das notas é a mesma, só o sinal é diferente do manual.
 
 **Inferência** ✅ (mesmo manual): parte das **premissas** e só depois chega à conclusão, nunca o contrário. A dedução no quadro deve sempre mostrar as premissas.
 
@@ -303,7 +305,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 |---|---|---|
 | Finalidade e perfil do caso | **Feito:** ficha do caso, opcional, com aviso por perfil (perfis criados e editados por você, que orientam a IA nas buscas, na leitura e nas ligações); prazo vencido avisa e permite descartar | |
 | Nota de fonte e conteúdo | **Feito:** A–F / 1–6, com sugestão para o conteúdo | Confirmar contradições em caso real |
-| Confirmado ou suspeito | **Feito:** fio contínuo (A1, A2, B1, B2) ou tracejado | Fios de pessoa a ponto são menção; ligação entre pessoas é marcada por você, presa a um ponto com fonte |
+| Confirmado ou suspeito | **Feito:** selo ✓ no fio confirmado (A1, A2, B1, B2); sem selo, não confirmado | Fios de pessoa a ponto são menção, finos e sem selo; ligação entre pessoas é marcada por você, presa a um ponto com fonte |
 | Como a fonte sabe, fontes independentes, contradições | **Feito**, só com modelo na nuvem | Revisar a precisão: a IA pode errar a classificação |
 | Registro da coleta | URL final, data, hash, ferramenta, original e print da página (visita própria, com data e hash) | Quem coletou, conferir o hash depois |
 | Trilha de decisões | Separa código, IA e você | Impedir edição, exportar, registrar acessos |
@@ -317,7 +319,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 
 - [x] Avaliação das notícias (seções 6.1 e 7) e provedor NVIDIA (falta a chave para testar)
 - [x] Ficha do caso
-- [x] Linhas contínua ou tracejada
+- [x] Linhas confirmadas ou não (selo ✓ desde 02/01/2027; antes, contínua ou tracejada)
 - [x] Tipos de ponto, data do fato e linha do tempo
 - [x] Tipos de relação entre os pontos
 - [x] Relatório com anexos (URL, data, hash)
@@ -327,6 +329,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 - [x] Descarte pelo prazo de guarda
 - [x] Revisão da tela (02/01/2027): menu recolhido, cartões com seções fechadas, quadro com aparência de cortiça e papel; casos como pastas de arquivo e demais telas como folhas de papel
 - [x] Quadro em volta do principal, resumo em painel lateral e um fio por pessoa (02/01/2027)
+- [x] Organização automática sem sobreposição, fios de barbante, tamanho por volume de material e foco ao clicar (02/01/2027)
 - [ ] Antes de uso profissional: disco criptografado, modo local
 
 ## 13. Situação das pendências

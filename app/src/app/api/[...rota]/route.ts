@@ -174,8 +174,11 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       return { ok: true };
     }
     if (c === 'posicoes' && m === 'POST') {
-      const lista = ((await corpo(req)).lista ?? []).filter((p: any) => Number.isInteger(p?.id) && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 500);
-      for (const p of lista) await q('update pontos set pos=$3 where id=$1 and caso_id=$2 and pos is null', [p.id, id, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })]);
+      const d = await corpo(req); // guarda o quadro como está na tela
+      for (const tabela of ['pontos', 'pessoas'] as const) {
+        const lista = (Array.isArray(d[tabela]) ? d[tabela] : []).filter((p: any) => Number.isInteger(p?.id) && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 500);
+        for (const p of lista) await q(`update ${tabela} set pos=$3 where id=$1 and caso_id=$2`, [p.id, id, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })]);
+      }
       return { ok: true };
     }
     if (c === 'agrupar' && m === 'POST') { await pedirAgrupamento(id); return { ok: true }; }
@@ -325,7 +328,6 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       const d = await corpo(req);
       if (d.tipo === 'pessoa' || d.tipo === 'organizacao') await q('update pessoas set tipo=$2 where id=$1', [id, d.tipo]);
       if (typeof d.oculta === 'boolean') await q('update pessoas set oculta=$2 where id=$1', [id, d.oculta]);
-      if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) await q('update pessoas set pos=$2 where id=$1', [id, JSON.stringify({ x: Math.round(d.pos.x), y: Math.round(d.pos.y) })]);
       return { ok: true };
     }
   }
@@ -426,7 +428,6 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     const d = await corpo(req);
     if (d.estado !== undefined && !['sugerido', 'confirmado', 'descartado'].includes(d.estado)) throw new Erro('estado inválido');
     const quem = d.quem === undefined ? undefined : String(d.quem).trim().slice(0, 120) || null;
-    if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) await q('update pontos set pos=$2 where id=$1', [id, JSON.stringify({ x: Math.round(d.pos.x), y: Math.round(d.pos.y) })]);
     if (Number.isInteger(d.leitura)) await q(`update pontos set leitura=$2::int, texto=leituras->($2::int)->>'texto', titulo=leituras->($2::int)->>'titulo' where id=$1 and leituras->($2::int) is not null`, [id, d.leitura]);
     if (typeof d.aberto === 'boolean') await q('update pontos set aberto=$2 where id=$1', [id, d.aberto]);
     if (d.revelar) await revelar(id);
