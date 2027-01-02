@@ -11,7 +11,7 @@ import { aparece, chaveNome } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 import { confirmado } from '../../lib/checagem';
 import { TIPOS } from '../../lib/tempo';
-import { RELACOES } from '../../lib/relacoes';
+import { RELACOES, VINCULOS } from '../../lib/relacoes';
 
 type XY = { x: number; y: number };
 const CONCLUSAO = 0;
@@ -332,6 +332,17 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
             <text x={(a.x + 2 * mx + c.x) / 4} y={my} textAnchor="middle">{RELACOES[r.tipo] ?? r.tipo}</text>
           </g>;
         })}
+        {(dados.vinculos ?? []).map((v: any) => {
+          const de = gente.find((g) => g.id === v.de), para = gente.find((g) => g.id === v.para);
+          if (!de || !para || todos.find((x) => x.id === v.ponto_id)?.estado === 'descartado') return null;
+          const a = alfinetePessoa(de), c = alfinetePessoa(para);
+          // Arco para o vão à direita das fotos, para o rótulo não sair da tela. Contínuo só se o ponto da fonte está confirmado.
+          const mx = Math.max(a.x, c.x) + 190 + Math.abs(c.y - a.y) / 6, my = (a.y + c.y) / 2;
+          return <g key={`v${v.id}`} className={`relacao${confirmado(v.ponto_id, todos, conta) ? '' : ' nao-confirmada'}`}>
+            <path d={`M${a.x} ${a.y} Q${mx} ${my} ${c.x} ${c.y}`} />
+            <text x={(a.x + 2 * mx + c.x) / 4} y={my} textAnchor="middle">{VINCULOS[v.tipo] ?? v.tipo}</text>
+          </g>;
+        })}
         {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
         {[...pontos.map((p) => ({ k: `${p.id}`, c: alfinete(p.id), cor: cor(p.id) })), ...gente.map((x) => ({ k: `p${x.id}`, c: alfinetePessoa(x), cor: CORES[0] })),
           ...(pontos.length ? [{ k: 'c', c: alfinete(CONCLUSAO), cor: CORES[3] }] : [])].map((x) => (
@@ -346,7 +357,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
       {(() => {
         const x = gente.find((g) => g.id === pessoaSel);
         return x && !arrasto && <div className="flutua" style={lugarCartao(lugar.get(x.id)!, x.w / 2, 520)}>
-          <CartaoPessoa key={x.id} p={x} outras={(dados.pessoas as Pessoa[]).filter((o) => o.id !== x.id)} pontos={x.dela} recarregar={recarregar}
+          <CartaoPessoa key={x.id} p={x} outras={(dados.pessoas as Pessoa[]).filter((o) => o.id !== x.id)} pontos={x.dela} vinculos={dados.vinculos ?? []} todos={todos} recarregar={recarregar}
             escolher={(i) => { setPessoaSel(null); setSel(i); }} fechar={() => setPessoaSel(null)} />
         </div>;
       })()}

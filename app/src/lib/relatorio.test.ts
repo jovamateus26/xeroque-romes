@@ -11,4 +11,11 @@ test('relatório escapa o que veio de fora, marca confirmado e confere o hash do
   });
   assert.ok(!html.includes('<script>') && !html.includes('href="javascript'));
   assert.ok(html.includes('CONFIRMADO') && html.includes('[A1]') && html.includes('NÃO CONFERE'));
+
+  const comGente = montarRelatorio({
+    caso: { id: 9, titulo: 't', alegacao: 'a' }, pontos: [{ ...ponto, titulo: 'Fala', quem: 'Ana Souza', citacao: 'eu vi' }], relacoes: [], falharam: [], modelos: [], capturas: [], geradoEm: new Date(0),
+    apoios: [], pessoas: [{ id: 1, nome: 'Ana Souza', apelidos: ['ana souza'] }, { id: 2, nome: 'Bia Lima', apelidos: ['bia lima'] }],
+    vinculos: [{ de: 1, para: 2, tipo: 'parente', ponto_id: 1 }],
+  });
+  assert.ok(comGente.includes('“eu vi”') && comGente.includes('<b>é parente de</b> Bia Lima'));
 });

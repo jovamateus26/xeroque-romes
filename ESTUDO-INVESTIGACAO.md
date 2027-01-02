@@ -301,7 +301,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 |---|---|---|
 | Finalidade e perfil do caso | **Feito:** ficha do caso, opcional, com aviso por perfil | Usar o prazo de guarda (hoje só é anotado) |
 | Nota de fonte e conteúdo | **Feito:** A–F / 1–6, com sugestão para o conteúdo | Confirmar contradições em caso real |
-| Confirmado ou suspeito | **Feito:** fio contínuo (A1, A2, B1, B2) ou tracejado | Fios de pessoas seguem como eram (menção, não vínculo) |
+| Confirmado ou suspeito | **Feito:** fio contínuo (A1, A2, B1, B2) ou tracejado | Fios de pessoa a ponto são menção; ligação entre pessoas é marcada por você, presa a um ponto com fonte |
 | Como a fonte sabe, fontes independentes, contradições | **Feito**, só com modelo na nuvem | Revisar a precisão: a IA pode errar a classificação |
 | Registro da coleta | URL final, data, hash, ferramenta, original e print da página (visita própria, com data e hash) | Quem coletou, conferir o hash depois |
 | Trilha de decisões | Separa código, IA e você | Impedir edição, exportar, registrar acessos |

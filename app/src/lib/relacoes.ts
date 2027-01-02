@@ -6,3 +6,9 @@ export const RELACOES: Record<string, string> = {
 
 /** A IA só sugere o que faz sentido entre duas informações; parentesco, emprego etc. quem marca é você. */
 export const RELACOES_IA = ['confirma', 'contradiz', 'causou'];
+
+/** Ligações entre duas pessoas. Quem marca é você, sempre apontando o ponto que traz a fonte. */
+export const VINCULOS: Record<string, string> = {
+  parente: 'é parente de', companheiro: 'é cônjuge ou companheiro(a) de', trabalha: 'trabalha para', socio: 'é sócio(a) de',
+  contato: 'tem contato com', ligado: 'tem ligação com',
+};
