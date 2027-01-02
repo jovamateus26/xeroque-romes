@@ -83,6 +83,8 @@ create table if not exists cache_ia (
   hash text primary key, modelo text not null, resposta jsonb not null,
   criado_em timestamptz not null default now()
 );
+-- Resposta que chega depois do descarte não entra: a chave estrangeira recusa.
+alter table cache_ia add column if not exists caso_id int references casos(id) on delete cascade;
 
 -- entendimento do pedido, julgamento das fontes e conclusão
 alter table casos add column if not exists entendimento jsonb;

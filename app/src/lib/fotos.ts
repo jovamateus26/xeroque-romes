@@ -82,6 +82,8 @@ async function daWikidata(p: any) {
         : await um(`insert into banco_pessoas (nome,apelidos,ocupacao,dados,wikidata,foto,foto_mime,foto_em,automatica) values ($1,$2,$3,$4,$5,$6,$7,case when $6::bytea is not null then now() end,true) returning id`, args);
     }
     await vincular(p.id, ficha!.id, true);
+    // O caso pode ter sido descartado durante a busca: a ficha nova não fica órfã.
+    await q('delete from banco_pessoas where id=$1 and automatica and not exists (select 1 from pessoas where banco_id=$1)', [ficha!.id]);
     await decidiu({ casoId: p.caso_id, quem: 'codigo', acao: `preencher a ficha de ${p.nome} com a Wikidata ${achado.id}` });
 }
 
