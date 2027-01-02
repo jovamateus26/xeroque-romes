@@ -4,12 +4,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, useDados, Selo, hora, fazer } from './componentes/base';
 import { CamposFicha } from './componentes/ficha';
+import { PrazoVencido } from './componentes/descarte';
 
 export default function Casos() {
   const { dados, erro, recarregar } = useDados<any[]>('casos', 3000);
   const [aberto, setAberto] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const router = useRouter();
+  const descartes = useDados<any[]>('descartes', 30_000);
 
   const enviar = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -60,10 +62,15 @@ export default function Casos() {
             <div className="linha"><strong>{c.titulo}</strong><Selo tipo={c.estado} />
               <small className="fim">{hora(c.criado_em)}</small></div>
             <div>{c.alegacao}</div>
+            <PrazoVencido id={c.id} titulo={c.titulo} ficha={c.ficha} depois={() => { recarregar(); descartes.recarregar(); }} />
             <small>{c.tarefas - c.abertas}/{c.tarefas} tarefas · {c.capturas} páginas guardadas · {c.pontos} pontos</small>
           </div>
         </Link>
       ))}
+      {!!descartes.dados?.length && <details>
+        <summary><small>{descartes.dados.length} caso(s) descartado(s)</small></summary>
+        {descartes.dados.map((d) => <div key={d.id}><small>Caso nº {d.caso_id}, descartado em {hora(d.descartado_em)} (prazo {d.guardar_ate}): {d.paginas} página(s), {d.pontos} ponto(s){d.relatorios.length ? ` · SHA-256 dos relatórios: ${d.relatorios.join(', ')}` : ''}</small></div>)}
+      </details>}
     </>
   );
 }

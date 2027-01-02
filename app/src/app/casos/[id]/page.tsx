@@ -6,6 +6,7 @@ import { Origem, NaoAbertas } from '../../componentes/linhas';
 import { montarPontos, nomeDe } from '../../componentes/pontos';
 import { Rede } from '../../componentes/rede';
 import { CamposFicha } from '../../componentes/ficha';
+import { PrazoVencido } from '../../componentes/descarte';
 import { PERFIS } from '../../../lib/ficha';
 import { TIPOS, dataPorExtenso, linhaDoTempo } from '../../../lib/tempo';
 
@@ -58,6 +59,7 @@ export default function PaginaCaso() {
         <div className="estado">
           <button className="elo" onClick={() => abrir('Ficha')}>{caso.ficha ? [PERFIS[caso.ficha.perfil]?.nome, caso.ficha.finalidade].filter(Boolean).join(' · ').slice(0, 90) || 'ficha do caso' : 'preencher a ficha do caso'}</button>
         </div>
+        <PrazoVencido id={id} titulo={caso.titulo} ficha={caso.ficha} depois={() => rotas.push('/')} />
         {caso.aviso && <div className="cartao perigo"><strong>A IA parou a investigação.</strong> {caso.aviso}<div><small>Confira a chave, a cota ou o crédito em Configurações e clique em retomar.</small></div></div>}
       </div>
       <nav className="teclas">

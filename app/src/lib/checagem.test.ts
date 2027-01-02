@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checar, confirmado, fontesIndependentes } from './checagem';
-import { lerFicha } from './ficha';
+import { lerFicha, vencido } from './ficha';
 import { lerJson } from './ia';
 
 const a = (url: string, texto: string, mais = {}) => ({ url, texto, ...mais });
@@ -44,4 +44,12 @@ test('linha contínua só com A1, A2, B1 ou B2', () => {
 test('ficha só aceita o conhecido', () => {
   assert.deepEqual(lerFicha({ perfil: 'detetive', finalidade: ' x ', intruso: 'y' }), { perfil: 'detetive', finalidade: 'x' });
   assert.equal(lerFicha({ perfil: 'constructor', escopo: '  ' }), null);
+});
+
+test('prazo de guarda vence só depois do dia, no horário de Brasília', () => {
+  const noite = new Date('2027-03-11T02:00:00Z'); // ainda dia 10 em Brasília
+  assert.equal(vencido({ guardar_ate: '2027-03-09' }, noite), true);
+  assert.equal(vencido({ guardar_ate: '2027-03-10' }, noite), false);
+  assert.equal(vencido({}, noite), false);
+  assert.equal(vencido(null, noite), false);
 });
