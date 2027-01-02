@@ -14,7 +14,7 @@ export default function Perfis() {
     <div className="lauda">
       <div className="linha"><h1>Perfis de investigação</h1>
         {editando !== 'novo' && <button className="primario fim" onClick={() => setEditando('novo')}>+ Novo perfil</button>}</div>
-      <p><small>O perfil diz em que papel você investiga. Ele é escolhido na ficha do caso e sai no relatório com as orientações. Não muda a busca nem as respostas da IA.</small></p>
+      <p><small>O perfil diz em que papel você investiga. Ele é escolhido na ficha do caso e sai no relatório. As orientações vão junto nos pedidos à IA: nas buscas, na leitura e nas ligações. Mudanças valem para os próximos pedidos; o que já foi lido não muda.</small></p>
       {editando === 'novo' && <Formulario salvar={(d) => api('perfis', 'POST', d)} pronto={pronto} cancelar={() => setEditando(null)} />}
       {erro && <p className="erro">{erro}</p>}
       {lista?.length === 0 && <p className="vazio">Nenhum perfil. Crie o primeiro em “Novo perfil”.</p>}

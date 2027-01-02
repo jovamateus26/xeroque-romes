@@ -285,3 +285,12 @@ do $$ begin
       ('agente','Agente público','Este app não é homologado e pode enviar dados a terceiros: não coloque dado sigiloso.');
   end if;
 end $$;
+
+-- perfil padrão que veio depois: entra uma vez em todo banco, e não volta se você o excluir
+with marca as (insert into config (chave,valor) values ('perfil_jornalista','true') on conflict do nothing returning 1)
+insert into perfis (id,nome,aviso) select 'jornalista','Jornalista investigativo',
+'O mais arrojado dos perfis: vai atrás da verdade e não para na primeira versão.
+Siga as pistas que ligam pessoas, empresas, dinheiro, lugares e datas, e pergunte quem ganha com cada fato.
+Procure o documento original e pelo menos duas fontes independentes. Ligação no quadro é pista, não prova: só afirme o que a fonte sustenta.
+Ouça o outro lado, proteja o sigilo da fonte (Constituição, art. 5º, XIV) e não exponha quem não tem relação com o caso.'
+from marca on conflict do nothing;
