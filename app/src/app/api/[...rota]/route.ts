@@ -361,7 +361,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       const caso = Number(url.searchParams.get('caso')) || null;
       return q(`select t.*, c.titulo caso, c.estado caso_estado from tarefas t join casos c on c.id=t.caso_id
         where ($1::int is null or t.caso_id=$1)
-        order by case t.estado when 'rodando' then 0 when 'pendente' then 1 when 'pausada' then 2 else 3 end,
+        order by case t.estado when 'rodando' then 0 when 'pendente' then 1 when 'pausada' then 2 when 'falhou' then 3 else 4 end,
           case when t.estado='pendente' then t.prioridade end, case when t.estado='pendente' then t.id end, t.terminada_em desc nulls last
         limit 300`, [caso]);
     }

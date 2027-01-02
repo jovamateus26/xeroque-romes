@@ -52,8 +52,11 @@ export function Menu({ id, children }: { id: string; children: ReactNode }) {
   </>);
 }
 
+/** Estados de caso e tarefa, como aparecem na tela. */
+export const ESTADOS: Record<string, string> = { concluido: 'concluído', rodando: 'em andamento', capturada: 'lida', nao_confere: 'não confere' };
+
 export const Selo = ({ tipo, children }: { tipo: string; children?: ReactNode }) =>
-  <span className={`selo ${tipo}`}>{children ?? tipo}</span>;
+  <span className={`selo ${tipo}`}>{children ?? ESTADOS[tipo] ?? tipo}</span>;
 
 export const hora = (s?: string) => (s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' }) : '—');
 
@@ -75,14 +78,13 @@ function duracao(t: Tarefa) {
 
 export function TabelaTarefas({ tarefas, mostrarCaso, recarregar }: { tarefas: Tarefa[]; mostrarCaso?: boolean; recarregar: () => void }) {
   const acao = (id: number, a: string) => fazer(() => api(`tarefas/${id}/acao`, 'POST', { acao: a }), recarregar);
-  if (!tarefas.length) return <p className="vazio">Nenhuma tarefa ainda.</p>;
-  return (
-    <table>
+  const tabela = (lista: Tarefa[]) => (
+    <div className="rolavel"><table>
       <thead><tr><th>Estado</th><th>Tarefa</th><th>Fila</th><th>Tempo</th><th></th></tr></thead>
       <tbody>
-        {tarefas.map((t) => (
+        {lista.map((t) => (
           <tr key={t.id} className={t.estado}>
-            <td><Selo tipo={t.estado} />{t.estado === 'pendente' && t.caso_estado !== 'rodando' && <small> (caso {t.caso_estado})</small>}</td>
+            <td><Selo tipo={t.estado} />{t.estado === 'pendente' && t.caso_estado !== 'rodando' && <small> (caso {ESTADOS[t.caso_estado] ?? t.caso_estado})</small>}</td>
             <td>
               <div>{t.descricao}</div>
               {mostrarCaso && <small><a href={`/casos/${t.caso_id}`}>{t.caso}</a></small>}
@@ -100,6 +102,13 @@ export function TabelaTarefas({ tarefas, mostrarCaso, recarregar }: { tarefas: T
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
+  const falhas = tarefas.filter((t) => t.estado === 'falhou'), prontas = tarefas.filter((t) => ['feita', 'cancelada'].includes(t.estado));
+  const abertas = tarefas.filter((t) => !falhas.includes(t) && !prontas.includes(t));
+  return (<>
+    {abertas.length ? tabela(abertas) : <p className="vazio">Nada em andamento.</p>}
+    {falhas.length > 0 && <details className="secao" open={mostrarCaso}><summary>Com falha ({falhas.length})</summary>{tabela(falhas)}</details>}
+    {prontas.length > 0 && <details className="secao"><summary>Terminadas ({prontas.length})</summary>{tabela(prontas)}</details>}
+  </>);
 }
