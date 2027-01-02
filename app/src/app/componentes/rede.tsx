@@ -1,6 +1,6 @@
 'use client';
 /** Mural de investigação: post-its, polaroides e fios. Arraste um ponto até outro para ligar. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, fazer } from './base';
 import { CartaoPonto, montarPontos, nomeDe, type Ponto } from './pontos';
 import { frase, quebrar, tipoDePapel } from '../../lib/mural';
@@ -8,7 +8,7 @@ import { siteDe } from '../../lib/linhas';
 import { CartaoPessoa, urlFoto, type Pessoa } from './pessoa';
 import { aparece, escolherCentro, ramoDe } from '../../lib/pessoas';
 import { usados } from '../../lib/linhas';
-import { caminho, CENTRO, escalaDe, etiqueta, pesoDe, posicionar, rota, rotaPremissa, rotaPreso, saidas, solto, type Caixa, type XY } from '../../lib/quadro';
+import { caminho, CENTRO, encaixar, escalaDe, etiqueta, pesoDe, posicionar, rota, rotaPremissa, rotaPreso, saidas, solto, type Caixa, type XY } from '../../lib/quadro';
 import { confirmado } from '../../lib/checagem';
 import { TIPOS } from '../../lib/tempo';
 import { RELACOES, VINCULOS } from '../../lib/relacoes';
@@ -38,12 +38,13 @@ const rasgado = (w: number, h: number) => `M${-w / 2} ${-h / 2} H${w / 2} V${h /
 
 type Fio = { k: string; de: number; para: number; pts: XY[]; cor: string; classe: string; elo?: boolean; certo?: boolean };
 
-export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, verOrgs }: {
-  id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean; verPessoas: boolean; verOrgs: boolean;
+export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, verOrgs, organizar, aoMexer }: {
+  id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean; verPessoas: boolean; verOrgs: boolean; organizar: () => void; aoMexer: () => void;
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   const [tam, setTam] = useState({ w: 0, h: 0 });
   const [vista, setVista] = useState<{ x: number; y: number; z: number } | null>(null);
+  /** Lugares recém-guardados, até o servidor responder. Chaves do quadro: pessoa é -id. */
   const [movidos, setMovidos] = useState<Record<number, XY>>({});
   const [arrasto, setArrasto] = useState<{ id: number; de: XY; para: XY; alvo: number | null } | null>(null);
   const [elo, setElo] = useState<{ de: number; para: number; x: number; y: number } | null>(null);
@@ -75,7 +76,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
     const org = x.tipo === 'organizacao', principal = x.id === centro?.id, w = principal ? (org ? 240 : 200) : org ? 200 : 130;
     const linhasNome = quebrar(x.nome, org ? 17 : Math.floor(w / 8), org ? 3 : 2);
     const e = principal ? 1.2 : 0.88, h = org ? 48 + linhasNome.length * 20 : w + 14 + linhasNome.length * 18;
-    return { ...x, em, principal, pos: principal ? null : x.pos, visiveis: [...visiveis], linhasNome, e, lw: w, lh: h, w: w * e, h: h * e };
+    return { ...x, em, principal, pos: principal ? null : movidos[-x.id] ?? x.pos, visiveis: [...visiveis], linhasNome, e, lw: w, lh: h, w: w * e, h: h * e };
   });
   const principal = gente.find((x) => x.principal);
   const tema = quebrar(entendido?.elementos?.[0]?.nome || dados.caso.titulo, 20, 3);
@@ -85,12 +86,21 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
   const pesos = new Map(todos.map((p) => [p.id, pesoDe(p, porIdTodos)]));
   const maior = Math.max(...todos.filter((p) => p.tipo === 'linha').map((p) => pesos.get(p.id)!));
   const papeis = new Map(pontos.map((p) => [p.id, papel(p, escalaDe(p, pesos.get(p.id)!, maior))]));
-  const pos = posicionar(pontos.map((p) => ({ id: p.id, sob: p.sob, deducao: p.tipo === 'deducao', bases: p.bases, pos: p.pos, peso: pesos.get(p.id)!, w: papeis.get(p.id)!.w, h: papeis.get(p.id)!.h })),
-    penduradas.map((x) => ({ id: x.id, org: x.tipo === 'organizacao', w: x.w, h: x.h, pos: x.pos, em: x.em })), caixaCentro);
+  const entrada = [pontos.map((p) => ({ id: p.id, sob: p.sob, deducao: p.tipo === 'deducao', bases: p.bases, pos: p.pos, peso: pesos.get(p.id)!, w: papeis.get(p.id)!.w, h: papeis.get(p.id)!.h })),
+    penduradas.map((x) => ({ id: x.id, org: x.tipo === 'organizacao', w: x.w, h: x.h, pos: x.pos, em: x.em })), { w: caixaCentro.w, h: caixaCentro.h }] as const;
+  const lugares = useMemo(() => posicionar(...entrada), [JSON.stringify(entrada)]); // andar pelo quadro não refaz a conta
+  const pos = new Map(lugares);
+  // Sem nada guardado, o quadro se organiza sozinho. Depois que você mexe, tudo fica guardado e só o botão reorganiza.
+  const mexido = pontos.some((p) => p.pos) || penduradas.some((x) => x.pos);
+  /** O papel leva o ramo e quem está preso nele. */
+  const juntoDe = (id: number) => {
+    const ramo = new Set([id, ...(porId.get(id)?.membros ?? [])]);
+    return [...ramo, ...penduradas.filter((x) => ramo.has(x.em)).map((x) => -x.id)];
+  };
   const chave = (x: { id: number; principal: boolean }) => (x.principal ? CENTRO : -x.id);
   if (arrasto && pos.has(arrasto.id)) {
     const c = pos.get(arrasto.id)!, dx = arrasto.para.x - c.x, dy = arrasto.para.y - c.y;
-    for (const i of [arrasto.id, ...penduradas.filter((x) => x.em === arrasto.id && !x.pos).map((x) => -x.id)]) { const o = pos.get(i)!; pos.set(i, { ...o, x: o.x + dx, y: o.y + dy }); }
+    for (const i of juntoDe(arrasto.id)) { const o = pos.get(i); if (o) pos.set(i, { ...o, x: o.x + dx, y: o.y + dy }); }
   }
   const conta = new Set(usados(todos).map((p) => p.id));
 
@@ -168,15 +178,22 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
       if (sel === g.id && p && (p.leituras?.length ?? 0) > 1) return void fazer(() => api(`pontos/${p.id}`, 'PATCH', { leitura: p.leitura ? 0 : 1 }), recarregar);
       return setSel(g.id);
     }
-    if (g.tipo === 'pessoa' && a) return void fazer(() => api(`pessoas/${g.id}`, 'PATCH', { pos: a.para }), recarregar);
-    if (g.tipo !== 'no' || !a) return;
+    if (!a) return;
+    aoMexer();
     if (a.alvo !== null) {
-      setMovidos((m) => { const n = { ...m }; delete n[a.id]; return n; });
       fazer(() => api(`casos/${id}/ligar`, 'POST', { de: a.id, para: a.alvo }), recarregar); setSel(null);
     }
     else {
-      setMovidos((m) => ({ ...m, [a.id]: a.para }));
-      fazer(() => api(`pontos/${a.id}`, 'PATCH', { pos: a.para }), recarregar);
+      const agora: Record<number, XY> = {}, junto = new Set(juntoDe(a.id)), todas = [...pos];
+      const d = encaixar(todas.filter(([i]) => junto.has(i)).map(([, p]) => p), todas.filter(([i]) => !junto.has(i)).map(([, p]) => p));
+      for (const [i, p] of todas) if (i !== CENTRO) agora[i] = { x: Math.round(p.x + (junto.has(i) ? d.x : 0)), y: Math.round(p.y + (junto.has(i) ? d.y : 0)) };
+      // O que está escondido no ramo e já tinha lugar vai junto.
+      const de = lugares.get(a.id)!;
+      for (const i of junto) { const p = porIdTodos.get(i)?.pos; if (p && !pos.has(i)) agora[i] = { x: p.x + a.para.x + d.x - de.x, y: p.y + a.para.y + d.y - de.y }; }
+      setMovidos(agora);
+      const lista = Object.entries(agora).map(([i, p]) => ({ id: Number(i), ...p }));
+      fazer(() => api(`casos/${id}/posicoes`, 'POST', { pontos: lista.filter((p) => p.id > 0), pessoas: lista.filter((p) => p.id < 0).map((p) => ({ ...p, id: -p.id })) }),
+        async () => { await recarregar(); setMovidos((m) => (m === agora ? {} : m)); });
     }
   };
 
@@ -202,7 +219,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
   const elos = (dados.elos as { de: number; para: number }[]).filter((e) => porId.has(e.de) && porId.has(e.para));
   const saida = saidas(pontos.map((p) => ({ id: p.id, sob: p.sob, deducao: p.tipo === 'deducao' })), pos);
   const fios: Fio[] = [
-    ...penduradas.filter((x) => x.em !== CENTRO || pontos.length).map((x) => ({ k: `f${x.id}`, de: -x.id, para: x.em, pts: (x.pos || arrasto?.id === -x.id ? rota : rotaPreso)(c(x.em), c(-x.id), obst), cor: x.em === CENTRO ? NEUTRO : cor(x.em), classe: 'preso' })),
+    ...penduradas.filter((x) => x.em !== CENTRO || pontos.length).map((x) => ({ k: `f${x.id}`, de: -x.id, para: x.em, pts: rotaPreso(c(x.em), c(-x.id), obst), cor: x.em === CENTRO ? NEUTRO : cor(x.em), classe: 'preso' })),
     // Cada assunto ou informação tem um fio só: o do pai. O do centro organiza o caso, não afirma ligação.
     ...pontos.filter((p) => p.tipo !== 'deducao').map((p) => {
       const para = p.sob !== null && porId.has(p.sob) ? p.sob : CENTRO;
@@ -366,6 +383,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
         <button onClick={() => { fazer(() => api(`casos/${id}/soltar`, 'POST', { de: elo.de, para: elo.para }), recarregar); setElo(null); }}>Desfazer ligação</button>
         <button onClick={() => setElo(null)}>✕</button>
       </div>}
+      {mexido && <button className="flutua organizar" onClick={organizar} title="Refaz a posição de tudo. Dá para desfazer.">Organizar tudo</button>}
       {pontos.length > 1 && <button className="flutua enquadrar" onClick={enquadrar} title="Ver o quadro inteiro" aria-label="Ver o quadro inteiro">⛶</button>}
     </div>
   );

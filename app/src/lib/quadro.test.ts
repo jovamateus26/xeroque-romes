@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { batidas, CENTRO, escalaDe, etiqueta, pesoDe, posicionar, rota, rotaPremissa, rotaPreso, saidas, type Caixa, type No, type Preso } from './quadro';
+import { batidas, CENTRO, encaixar, escalaDe, etiqueta, pesoDe, posicionar, rota, rotaPremissa, rotaPreso, saidas, type Caixa, type No, type Preso } from './quadro';
 
 /** Sorteio repetível: o mesmo número dá sempre o mesmo quadro. */
 function quadro(semente: number, arrastados: number) {
@@ -32,7 +32,7 @@ test('na organização automática nenhum fio passa atrás de papel', () => {
     const { nos, presos, lugar } = quadro(s, 0), papeis = [...lugar.values()], de = (i: number) => lugar.get(i)!, dy = saidas(nos, lugar);
     for (const n of nos.filter((x) => !x.deducao)) assert.equal(batidas(rota(de(n.sob ?? CENTRO), de(n.id), papeis, 0, dy.get(n.id)), papeis), 0, `quadro ${s}: fio de ${n.id}`);
     for (const x of presos) assert.equal(batidas(rotaPreso(de(x.em), de(-x.id), papeis), papeis), 0, `quadro ${s}: fio da pessoa ${x.id}`);
-    for (const d of nos.filter((x) => x.deducao)) d.bases.forEach((b, i) => assert.equal(batidas(rotaPremissa(de(b), de(d.id), i, 2, papeis), papeis), 0, `quadro ${s}: premissa ${b} de ${d.id}`));
+    for (const d of nos.filter((x) => x.deducao)) [...d.bases].sort((a, b) => de(a).x - de(b).x).forEach((b, i) => assert.equal(batidas(rotaPremissa(de(b), de(d.id), i, 2, papeis), papeis), 0, `quadro ${s}: premissa ${b} de ${d.id}`));
   }
 });
 
@@ -43,12 +43,21 @@ test('o arrastado fica onde foi deixado; em cima do centro, encosta ao lado', ()
   assert.ok(!cobre(l.get(2)!, l.get(CENTRO)!) && Math.hypot(l.get(2)!.x, l.get(2)!.y) < 400);
 });
 
-test('quem desvia leva o ramo junto', () => {
-  const no = (id: number, sob: number | null, pos: No['pos'] = null): No => ({ id, sob, deducao: false, bases: [], w: 250, h: 150, pos, peso: 0 });
-  const antes = posicionar([no(1, null), no(2, 1)], [], { w: 240, h: 300 }).get(1)!;
-  const l = posicionar([no(1, null), no(2, 1), no(3, null, { x: antes.x, y: antes.y + 40 })], [], { w: 240, h: 300 });
-  assert.notEqual(l.get(1)!.y, antes.y);
-  assert.equal(l.get(2)!.y, l.get(1)!.y);
+test('quadro guardado não se mexe, e quem chega depois nasce perto do pai', () => {
+  for (let s = 1; s <= 60; s++) {
+    const { nos, presos, lugar } = quadro(s, 0), pos = (i: number) => ({ x: Math.round(lugar.get(i)!.x) + 0, y: Math.round(lugar.get(i)!.y) + 0 });
+    const guardados = nos.map((n) => ({ ...n, pos: pos(n.id) })), gente = presos.map((x) => ({ ...x, pos: pos(-x.id) })), pai = guardados.find((n) => !n.deducao)!;
+    const novo: No = { id: 999, sob: pai.id, deducao: false, bases: [], w: 200, h: 100, pos: null, peso: 50 };
+    const depois = posicionar([...guardados, novo], [...gente, { id: 999, org: false, w: 114, h: 150, pos: null, em: pai.id }], { w: 240, h: 300 });
+    for (const i of lugar.keys()) assert.deepEqual([depois.get(i)!.x, depois.get(i)!.y], [pos(i).x, pos(i).y], `quadro ${s}: ${i} saiu do lugar`);
+    for (const i of [999, -999]) assert.ok(Math.hypot(depois.get(i)!.x - pai.pos.x, depois.get(i)!.y - pai.pos.y) < 1500, `quadro ${s}: ${i} longe do pai`);
+  }
+});
+
+test('o que é solto em cima de outro cede, e no lugar livre não anda', () => {
+  const c = { x: 0, y: 0, w: 100, h: 100 }, d = encaixar([{ ...c, x: 20 }, { ...c, x: 140 }], [c]);
+  assert.ok(!cobre({ ...c, x: 20 + d.x, y: d.y }, c) && !cobre({ ...c, x: 140 + d.x, y: d.y }, c));
+  assert.deepEqual(encaixar([{ ...c, x: 300 }], [c]), { x: 0, y: 0 });
 });
 
 test('mais material: papel maior e mais perto do meio', () => {

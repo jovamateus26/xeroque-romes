@@ -64,7 +64,7 @@ export default function PaginaCaso() {
 
   return (
     <div className={`quadro${resumo && dados.pontos.length ? ' com-resumo' : ''}`}>
-      <Rede key={`${id}-${arrumado}`} id={id} dados={dados} recarregar={recarregar} sel={sel} setSel={setSel} verDesc={verDesc} verPessoas={verPessoas} verOrgs={verOrgs} />
+      <Rede key={`${id}-${arrumado}`} id={id} dados={dados} recarregar={recarregar} sel={sel} setSel={setSel} verDesc={verDesc} verPessoas={verPessoas} verOrgs={verOrgs} organizar={arrumar} aoMexer={() => setAntes(null)} />
       {dados.pontos.length > 0 && (resumo
         ? <Resumo id={id} dados={dados} recarregar={recarregar} escolher={setSel} fechar={() => abrir('Resumo')} />
         : <button className="abre-resumo" onClick={() => abrir('Resumo')}>Resumo</button>)}
@@ -93,7 +93,6 @@ export default function PaginaCaso() {
           {dados.pessoas.some((p: any) => p.tipo === 'organizacao') && <button onClick={() => setVerOrgs(!verOrgs)}>{verOrgs ? 'Esconder' : 'Mostrar'} organizações</button>}
           {ocultas.length > 0 && <button onClick={() => fazer(() => Promise.all(ocultas.map((p: any) => api(`pessoas/${p.id}`, 'PATCH', { oculta: false }))), recarregar)}>Restaurar ocultos ({ocultas.length})</button>}
           <button onClick={() => setVerDesc(!verDesc)}>{verDesc ? 'Esconder' : 'Mostrar'} descartados</button>
-          <button onClick={arrumar}>Organizar o quadro</button>
           <button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar “A classificar” <small>1 chamada à IA</small></button>
           <button onClick={() => fazer(() => api(`casos/${id}/sugerir`, 'POST'), recarregar)}>Sugerir deduções <small>1 chamada à IA</small></button>
         </details>
@@ -156,7 +155,8 @@ function Ajuda() {
       <ul>
         <li>No <b>centro</b> fica a pessoa, organização ou tema principal; os assuntos saem dela para os dois lados. Para trocar, abra o cartão de alguém e use <b>Colocar no centro</b>. O fio do centro só organiza: não diz que há ligação.</li>
         <li><b>Tamanho</b> e proximidade do centro mostram quanto material há (informações e fontes independentes), <b>não</b> se é verdade. O fio é mais grosso perto do centro.</li>
-        <li><b>Clique</b> num papel para acender o caminho dele até o centro e o que se liga a ele. <b>☰ → Quadro → Organizar o quadro</b> refaz as posições, e dá para desfazer.</li>
+        <li><b>Clique</b> num papel para acender o caminho dele até o centro e o que se liga a ele. </li>
+        <li>O quadro <b>se organiza sozinho</b> enquanto você não mexe. Ao arrastar algo, tudo fica guardado onde está e só o que for novo procura lugar, perto de onde nasceu. O botão <b>Organizar tudo</b> refaz as posições e volta ao automático; dá para desfazer.</li>
         <li>Cada pessoa ou organização tem <b>um fio só</b>, para o assunto em que mais aparece. Clique nela para acender todos os pontos em que está.</li>
         <li>O <b>resumo</b> fica ao lado do quadro; a tecla <b>C</b> abre e fecha.</li>
         <li>Tudo fica no botão <b>☰</b>. As letras ao lado de cada item são atalhos de teclado. <b>Esc</b> fecha o que estiver aberto.</li>
@@ -165,7 +165,7 @@ function Ajuda() {
         <li><b>Desligar</b> um ponto tira do resumo ele e tudo o que nasceu dele.</li>
         <li>Arraste uma <b>informação sobre uma linha</b> para mudá-la de linha.</li>
         <li>Arraste <b>linha sobre linha</b>, ou informação sobre informação, para criar uma dedução (uma chamada à IA).</li>
-        <li>Arraste para um lugar vazio para só mudar de posição. Arraste o fundo para andar; a roda aproxima.</li>
+        <li>Arraste para um lugar vazio para só mudar de posição: o ramo vai junto. Arraste o fundo para andar; a roda aproxima.</li>
         <li>Clique num fio de dedução para desfazer a ligação. Clique num ponto para ver o cartão.</li>
         <li>No cartão: criar linha de investigação, aprofundar (só ali há busca nova), desligar.</li>
         <li><b>Selo ✓ verde</b> no fio: confirmado (nota A1, A2, B1 ou B2). <b>Sem selo</b>: não confirmado. Dê as notas no cartão do ponto. O fio de um assunto ou dedução só ganha o selo se tudo o que o sustenta for confirmado.</li>

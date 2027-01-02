@@ -230,7 +230,7 @@ Manter o visual e a árvore que você aprovou. O padrão entra como camada de in
 
 **Centro** 💡 (02/01/2027): a pessoa, organização ou tema principal no meio, os assuntos saindo dos dois lados e as deduções embaixo. O fio do centro só organiza, sem rótulo: o centro pode ser a vítima. Cada pessoa tem um fio só; as outras menções acendem ao clicar. A conclusão virou o resumo, num painel ao lado.
 
-**Organização** 💡 (02/01/2027): os assuntos com mais material ficam maiores e mais perto do centro; detalhes, pessoas e organizações ficam menores. O tamanho conta informações e fontes independentes, **não** diz que algo é verdade. O fio é mais grosso perto do centro e tem a cor do assunto em todo o ramo; nenhum papel cobre outro e o que não foi arrastado desvia do que foi. Clicar acende o caminho até o centro. O cálculo está em `app/src/lib/quadro.ts`, com testes.
+**Organização** 💡 (02/01/2027): os assuntos com mais material ficam maiores e mais perto do centro; detalhes, pessoas e organizações ficam menores. O tamanho conta informações e fontes independentes, **não** diz que algo é verdade. O fio é mais grosso perto do centro e tem a cor do assunto em todo o ramo; nenhum papel cobre outro. O quadro se organiza sozinho, com os fios curtos, até você arrastar algo; aí tudo fica guardado onde está, só o que é novo procura lugar perto do pai, e o botão **Organizar tudo** refaz (com desfazer). Clicar acende o caminho até o centro. O cálculo está em `app/src/lib/quadro.ts`, com testes.
 
 **Tipos de ponto** 💡: pessoa, organização, local, evento, documento, objeto ou veículo, conta ou contato digital, alegação, hipótese.
 

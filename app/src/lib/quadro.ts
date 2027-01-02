@@ -9,7 +9,7 @@ export type No = { id: number; sob: number | null; deducao: boolean; bases: numb
 export type Preso = { id: number; org: boolean; w: number; h: number; pos: XY | null; em: number };
 
 export const CENTRO = 0;
-const CORREDOR = 120, FOLGA = 34, VAO = 34, LADO = 14, MARGEM = 12;
+const CORREDOR = 76, FOLGA = 34, VAO = 34, LADO = 14, MARGEM = 12;
 
 /* ---------- relevância ---------- */
 
@@ -51,95 +51,115 @@ function fileiras(presos: Preso[]) {
 
 const encosta = (a: Caixa, b: Caixa, m = MARGEM) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + m && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + m;
 
-/** O principal no meio, os assuntos dos dois lados (os de mais peso perto do meio), os ramos abrindo para fora e as deduções embaixo.
- *  O que foi arrastado fica onde está, a não ser em cima de outro; o resto desvia. */
+/** O menor deslocamento, em voltas cada vez maiores, que serve. */
+function emVolta(serve: (d: XY) => boolean, inicio = 0): XY {
+  if (serve({ x: 0, y: 0 })) return { x: 0, y: 0 };
+  for (let r = 15; r < 6000; r += 15) for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8 + inicio, d = { x: r * Math.cos(a), y: r * Math.sin(a) };
+    if (serve(d)) return d;
+  }
+  return { x: 0, y: 0 };
+}
+/** Quanto o que foi solto precisa andar para não cobrir nada: quem cede é ele, não o resto. */
+export const encaixar = (solto: Caixa[], resto: Caixa[]) => emVolta((d) => !solto.some((c) => resto.some((o) => encosta(o, { ...c, x: c.x + d.x, y: c.y + d.y }))));
+
+/** O principal no meio, os assuntos dos dois lados (os de mais peso perto do meio), os ramos abrindo para fora e as deduções perto das premissas.
+ *  Quem tem lugar guardado fica nele; quem chega depois entra no lugar livre mais perto do pai. */
 export function posicionar(nos: No[], presos: Preso[], centro: { w: number; h: number }) {
   const saida = new Map<number, Caixa>([[CENTRO, { x: 0, y: 0, ...centro }]]);
   const porId = new Map(nos.map((n) => [n.id, n]));
   const arvore = nos.filter((n) => !n.deducao), filhos = new Map<number, No[]>();
   for (const n of arvore) if (n.sob !== null && porId.has(n.sob)) filhos.set(n.sob, [...(filhos.get(n.sob) ?? []), n]);
+  const guardado = nos.some((n) => n.pos) || presos.some((x) => x.pos);
   const debaixo = new Map([CENTRO, ...nos.map((n) => n.id)].map((i) => [i, fileiras(presos.filter((x) => x.em === i && !x.pos))]));
 
-  // O bloco é o papel com quem está preso nele.
+  // O bloco é o papel com quem está preso nele. Papel já guardado não muda por causa de gente nova: ela é que procura lugar.
+  const fixo = (id: number) => (id === CENTRO ? guardado : !!porId.get(id)?.pos);
   const bloco = (id: number, t: { w: number; h: number }, p: XY): Caixa => {
-    const f = debaixo.get(id)!;
+    const f = fixo(id) ? { w: 0, h: 0 } : debaixo.get(id)!;
     return { x: p.x, y: p.y + f.h / 2, w: Math.max(t.w, f.w), h: t.h + f.h };
   };
   const ocupados: Caixa[] = [bloco(CENTRO, centro, { x: 0, y: 0 })];
   const livre = (b: Caixa) => !ocupados.some((o) => encosta(o, b));
-  const fixar = (id: number, t: { w: number; h: number }, p: XY) => {
-    saida.set(id, { ...p, w: t.w, h: t.h });
-    ocupados.push(bloco(id, t, p));
+  /** Põe no lugar livre mais perto do pedido. */
+  const por = (id: number, t: { w: number; h: number }, p: XY) => {
+    const caixa = (q: XY) => (id < 0 ? { ...q, w: t.w, h: t.h } : bloco(id, t, q));
+    const d = emVolta((v) => livre(caixa({ x: p.x + v.x, y: p.y + v.y })), p.x < 0 ? Math.PI : 0), q = { x: p.x + d.x, y: p.y + d.y };
+    saida.set(id, { ...q, w: t.w, h: t.h });
+    ocupados.push(caixa(q));
   };
-  /** O lugar livre mais perto do pedido, em volta dele. */
-  const perto = (id: number, t: { w: number; h: number }, p: XY): XY => {
-    const cabe = (q: XY) => livre(debaixo.has(id) ? bloco(id, t, q) : { ...q, w: t.w, h: t.h });
-    if (cabe(p)) return p;
-    for (let r = 15; r < 6000; r += 15) for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI) / 8 + (p.x < 0 ? Math.PI : 0), q = { x: p.x + r * Math.cos(a), y: p.y + r * Math.sin(a) };
-      if (cabe(q)) return q;
-    }
-    return p;
-  };
-  for (const n of nos) if (n.pos) fixar(n.id, n, perto(n.id, n, n.pos));
-  for (const x of presos) if (x.pos) {
-    const p = perto(-x.id, x, x.pos), c = { ...p, w: x.w, h: x.h };
-    saida.set(-x.id, c); ocupados.push(c);
-  }
+  for (const n of nos) if (n.pos) por(n.id, n, n.pos);
+  for (const x of presos) if (x.pos) por(-x.id, x, x.pos);
 
-  const proprio = (n: No) => (n.pos ? 0 : n.h + debaixo.get(n.id)!.h + FOLGA);
-  const abaixo = (n: No): number => (filhos.get(n.id) ?? []).reduce((s, f) => s + alto(f), 0);
-  const alto = (n: No): number => Math.max(proprio(n), abaixo(n));
+  // Cada ramo guarda, por nível, onde começa e onde acaba: os vizinhos encostam o quanto cada coluna deixa.
+  type Ramo = { niveis: { t: number; b: number }[]; ys: Map<number, number> };
+  const empilhar = (ramos: Ramo[]): Ramo => {
+    const niveis: Ramo['niveis'] = [], ys: Ramo['ys'] = new Map();
+    for (const r of ramos) {
+      const desce = Math.max(-Infinity, ...r.niveis.flatMap((v, i) => (niveis[i] ? niveis[i].b - v.t : [])));
+      const d = Number.isFinite(desce) ? desce : 0;
+      r.niveis.forEach((v, i) => { niveis[i] = { t: Math.min(niveis[i]?.t ?? Infinity, v.t + d), b: v.b + d }; });
+      for (const [id, y] of r.ys) ys.set(id, y + d);
+    }
+    return { niveis, ys };
+  };
+  const ramo = (n: No): Ramo => {
+    const { niveis, ys } = empilhar((filhos.get(n.id) ?? []).map(ramo));
+    const h = n.h + debaixo.get(n.id)!.h + FOLGA, t = niveis[0] ? (niveis[0].t + niveis[0].b - h) / 2 : 0;
+    return { niveis: [{ t, b: t + h }, ...niveis], ys: ys.set(n.id, t + (FOLGA + n.h) / 2) };
+  };
   const raizes = arvore.filter((n) => n.sob === null || !porId.has(n.sob)).sort((a, b) => b.peso - a.peso || a.id - b.id);
-  const auto: { n: No; f: number; p: XY }[] = [];
+  const auto = new Map<number, XY>(), fila: No[] = [];
   for (const lado of [-1, 1]) {
     // Alterna os lados pelo peso, e não pela altura: abrir um ramo não troca ninguém de lado.
     const meus: No[] = [];
     raizes.filter((_, i) => (i % 2 ? 1 : -1) === lado).forEach((r, i) => (i % 2 ? meus.push(r) : meus.unshift(r)));
+    const { niveis, ys } = empilhar(meus.map(ramo)), meio = niveis[0] ? (niveis[0].t + niveis[0].b) / 2 : 0;
     // Cada nível é uma coluna tão larga quanto o maior bloco dela: entre as colunas sobra corredor para os fios.
-    const largura: number[] = [];
-    const medir = (n: No, f: number) => {
-      largura[f] = Math.max(largura[f] ?? 0, n.pos ? 0 : Math.max(n.w, debaixo.get(n.id)!.w));
-      for (const c of filhos.get(n.id) ?? []) medir(c, f + 1);
-    };
-    for (const r of meus) medir(r, 0);
-    let borda = ocupados[0].w / 2;
-    const coluna = largura.map((w) => { const x = borda + CORREDOR + w / 2; borda += CORREDOR + w; return x * lado; });
-    const por = (n: No, f: number, topo: number) => {
-      const h = alto(n);
-      if (!n.pos) auto.push({ n, f, p: { x: coluna[f], y: topo + (h - proprio(n) + FOLGA + n.h) / 2 } });
-      let y = topo + (h - abaixo(n)) / 2;
-      for (const c of filhos.get(n.id) ?? []) { por(c, f + 1, y); y += alto(c); }
-    };
-    let y = -meus.reduce((s, r) => s + alto(r), 0) / 2;
-    for (const r of meus) { por(r, 0, y); y += alto(r); }
+    let borda = Math.max(centro.w, debaixo.get(CENTRO)!.w) / 2 + 20;
+    for (let nivel = meus; nivel.length; nivel = nivel.flatMap((n) => filhos.get(n.id) ?? [])) {
+      const w = Math.max(...nivel.map((n) => Math.max(n.w, debaixo.get(n.id)!.w)));
+      for (const n of nivel) { auto.set(n.id, { x: lado * (borda + CORREDOR + w / 2), y: ys.get(n.id)! - meio }); fila.push(n); }
+      borda += CORREDOR + w;
+    }
   }
-  // Desvia só na vertical, para não sair da coluna, e leva o ramo junto.
-  const desvio = new Map<number, number>();
-  let fundo = ocupados[0].y + ocupados[0].h / 2;
-  for (const { n, p } of auto.sort((a, b) => a.f - b.f || Math.abs(a.p.y) - Math.abs(b.p.y))) {
-    const quer = p.y + (desvio.get(n.sob ?? CENTRO) ?? 0);
-    let y = quer;
-    for (let i = 1; !livre(bloco(n.id, n, { x: p.x, y })) && i < 800; i++) y = quer + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 15;
-    desvio.set(n.id, y - p.y);
-    fixar(n.id, n, { x: p.x, y });
-    const b = ocupados.at(-1)!;
-    fundo = Math.max(fundo, b.y + b.h / 2);
-  }
-
-  const fundura = (n: No, vistos = 0): number => (vistos > 8 ? 1 : 1 + Math.max(0, ...n.bases.map((b) => porId.get(b)).filter((b) => b?.deducao).map((b) => fundura(b!, vistos + 1))));
-  for (const { n, f } of nos.filter((d) => d.deducao && !d.pos).map((n) => ({ n, f: fundura(n) })).sort((a, b) => a.f - b.f || a.n.id - b.n.id)) {
-    const xs = n.bases.flatMap((b) => saida.get(b)?.x ?? []);
-    const meio = xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0, y = fundo + 120 + n.h / 2 + (f - 1) * 300;
-    let x = meio;
-    for (let i = 1; !livre({ x, y, w: n.w + 40, h: n.h }) && i < 400; i++) x = meio + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30;
-    fixar(n.id, n, { x, y });
+  // O pai vem antes na fila: quem nasce de um papel que saiu do lugar nasce perto dele, para o lado de fora.
+  for (const n of fila) if (!n.pos) {
+    const p = auto.get(n.id)!, pai = n.sob === null ? undefined : auto.get(n.sob), agora = pai && saida.get(n.sob!)!;
+    por(n.id, n, pai && agora ? { x: agora.x + (Math.sign(agora.x) || 1) * Math.abs(p.x - pai.x), y: agora.y + p.y - pai.y } : p);
   }
 
   for (const [em, { lugares }] of debaixo) {
     const c = saida.get(em)!;
-    for (const x of presos) { const l = lugares.get(x.id); if (x.em === em && l) saida.set(-x.id, { x: c.x + l.x, y: c.y + c.h / 2 + l.y, w: x.w, h: x.h }); }
+    for (const x of presos) {
+      const l = lugares.get(x.id);
+      if (!l) continue;
+      const p = { x: c.x + l.x, y: c.y + c.h / 2 + l.y };
+      if (fixo(em)) por(-x.id, x, p); else saida.set(-x.id, { ...p, w: x.w, h: x.h });
+    }
   }
+  const fundura = (n: No, vistos = 0): number => (vistos > 8 ? 1 : 1 + Math.max(0, ...n.bases.map((b) => porId.get(b)).filter((b) => b?.deducao).map((b) => fundura(b!, vistos + 1))));
+  const fios: XY[][] = [];
+  const chao = ocupados[0].y + ocupados[0].h / 2;
+  for (const { n } of nos.filter((d) => d.deducao && !d.pos).map((n) => ({ n, f: fundura(n) })).sort((a, b) => a.f - b.f || a.n.id - b.n.id)) {
+    // Abaixo do centro e das deduções de que depende, no ponto livre que deixa os fios mais curtos.
+    const bases = n.bases.flatMap((b) => saida.get(b) ?? []).sort((a, b) => a.x - b.x);
+    const topo = Math.max(chao, ...n.bases.filter((b) => porId.get(b)?.deducao).map((b) => saida.get(b)!.y + saida.get(b)!.h / 2)) + 80 + n.h / 2;
+    const papeis = [...saida.values()], lugares: (XY & { custo: number })[] = [];
+    for (let y = topo; y < topo + 1500; y += 60) for (let x = -900; x <= 900; x += 60)
+      if (livre({ x, y, w: n.w + 60, h: n.h + 60 })) lugares.push({ x, y, custo: bases.reduce((s, b) => s + Math.hypot(b.x - x, b.y - y), 0) });
+    lugares.sort((a, b) => a.custo - b.custo);
+    // Só serve o lugar aonde os fios chegam sem passar atrás de papel, e que não tapa os que já estão lá. Abaixo de tudo sempre há caminho.
+    const fundo = Math.max(...papeis.map((c) => c.y + c.h / 2)) + 120 + n.h / 2, meio = bases.reduce((s, b) => s + b.x, 0) / (bases.length || 1);
+    const chega = (p: XY) => {
+      const d = { ...p, w: n.w, h: n.h }, l = bases.map((b, i) => rotaPremissa(b, d, i, bases.length, [...papeis, d]));
+      return l.every((r) => !batidas(r, [...papeis, d])) && !fios.some((r) => batidas(r, [d])) ? l : undefined;
+    };
+    const p = lugares.slice(0, 25).find(chega) ?? { x: meio, y: fundo };
+    fios.push(...(chega(p) ?? []));
+    por(n.id, n, p);
+  }
+
   return saida;
 }
 
@@ -252,7 +272,7 @@ export function rotaPremissa(a: Caixa, d: Caixa, i: number, n: number, papeis: C
 /** De um papel a quem está preso debaixo dele: desce pelo meio e abre para o lado. */
 export function rotaPreso(a: Caixa, g: Caixa, papeis: Caixa[]) {
   const topo = g.y - g.h / 2, base = a.y + a.h / 2;
-  const reto = topo > base ? dobrado([{ x: a.x, y: base }, { x: a.x, y: topo - VAO / 2 }, { x: g.x, y: topo - VAO / 2 }, { x: g.x, y: topo }]) : null;
+  const reto = topo > base && topo - base < 450 && Math.abs(g.x - a.x) < 320 ? dobrado([{ x: a.x, y: base }, { x: a.x, y: topo - VAO / 2 }, { x: g.x, y: topo - VAO / 2 }, { x: g.x, y: topo }]) : null;
   return reto && !batidas(reto, papeis) ? reto : rota(a, g, papeis);
 }
 
