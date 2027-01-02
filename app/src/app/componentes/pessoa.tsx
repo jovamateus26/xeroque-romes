@@ -1,7 +1,7 @@
 'use client';
 /** Ficha da pessoa: foto, onde aparece, juntar nomes repetidos e ocultar. */
 import { api, fazer, hora, Link_ } from './base';
-import { nomeDe, type Ponto } from './pontos';
+import { nomeDe, Papel, type Ponto } from './pontos';
 import { siteDe } from '../../lib/linhas';
 import { aparece, chaveNome } from '../../lib/pessoas';
 import { VINCULOS } from '../../lib/relacoes';
@@ -38,8 +38,7 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
   const nome = (id: number) => (id === p.id ? p.nome : outras.find((o) => o.id === id)?.nome ?? '?');
   const comFonte = pontos.filter((x) => x.apoios.length);
   return (
-    <div className="cartao ficha-pessoa">
-      <div className="linha"><strong>{p.nome}</strong><button className="fim" onClick={fechar}>✕</button></div>
+    <Papel titulo={p.nome} fechar={fechar}><div className="ficha-pessoa">
       {p.foto && <img src={urlFoto(p)} alt={`Foto de ${p.nome}`} />}
       {p.sugestao && <div className="cartao sugerida">
         <div>Já está no banco: <strong>{p.sugestao.nome}</strong>{p.sugestao.ocupacao ? `, ${p.sugestao.ocupacao}` : ''}. É a mesma?</div>
@@ -61,9 +60,6 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
       {p.dados?.origem && <div><small>Foto: {p.dados.autor || 'autor não informado'} · {p.dados.licenca} · <a href={p.dados.origem} target="_blank" rel="noreferrer noopener">origem</a></small></div>}
       {p.banco_id && p.auto && <div className="cartao sugerida"><small>Preenchido automaticamente: confira se é essa pessoa.</small>
         <button onClick={() => mandar('recusar', p.banco_id!)}>Não é essa pessoa</button></div>}
-      {!p.foto && !p.sugestao && !p.candidata_info && <div><small>{p.busca_erro ? `A busca falhou: ${p.busca_erro}` : p.buscada_em ? `Sem foto pública. Última busca: ${hora(p.buscada_em)}; tenta de novo amanhã.` : 'Na fila para buscar.'}</small>
-        <button onClick={() => fazer(() => api(`pessoas/${p.id}/buscar`, 'POST'), recarregar)}>Buscar agora</button></div>}
-      <label>{p.foto ? 'Trocar a foto' : 'Enviar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => enviar(e.target.files?.[0])} /></label>
       {disse.length > 0 && <>
         <h3>O que disse</h3>
         {disse.map((x) => <div key={x.id} className="dito">
@@ -72,7 +68,7 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
           <small>{x.data_fato ? `${dataPorExtenso(x.data_fato)} · ` : ''}<Fontes apoios={x.apoios} />{x.quem_confirmado ? '' : '· autoria a confirmar'}</small>
         </div>)}
       </>}
-      <h3>Ligações</h3>
+      <details name="secao"><summary>Ligações ({ligacoes.length})</summary>
       {ligacoes.map(({ v, ponto }) => <div key={v.id} className="dito">
         <div>{nome(v.de)} <strong>{VINCULOS[v.tipo] ?? v.tipo}</strong> {nome(v.para)}</div>
         <small>fonte: <button className="elo" onClick={() => escolher(ponto!.id)}>{nomeDe(ponto!)}</button> · <Fontes apoios={ponto!.apoios} /></small>
@@ -86,14 +82,21 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
         <button>Ligar</button>
       </form> : <small>Para ligar, é preciso outra pessoa no caso e um ponto com fonte em que esta apareça.</small>}
       {juntos.length > 0 && <div><small>Citados nos mesmos pontos (menção, não é ligação): {juntos.map((x) => `${x.o.nome} (${x.n})`).join(', ')}</small></div>}
-      <h3>Aparece em {pontos.length} ponto(s)</h3>
+      </details>
+      <details name="secao"><summary>Aparece em {pontos.length} ponto(s)</summary>
       {pontos.map((x) => <button key={x.id} className="item-pista" onClick={() => escolher(x.id)}><strong>{nomeDe(x)}</strong><small>{x.texto}</small></button>)}
+      </details>
+      <details name="secao"><summary>Foto e cadastro</summary>
+      {!p.foto && !p.sugestao && !p.candidata_info && <div><small>{p.busca_erro ? `A busca falhou: ${p.busca_erro}` : p.buscada_em ? `Sem foto pública. Última busca: ${hora(p.buscada_em)}; tenta de novo amanhã.` : 'Na fila para buscar.'}</small>
+        <button onClick={() => fazer(() => api(`pessoas/${p.id}/buscar`, 'POST'), recarregar)}>Buscar agora</button></div>}
+      <label>{p.foto ? 'Trocar a foto' : 'Enviar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => enviar(e.target.files?.[0])} /></label>
       {outras.length > 0 && <label>É a mesma pessoa que
         <select value="" onChange={(e) => { const em = Number(e.target.value); if (confirm('Juntar os dois nomes numa pessoa só? Não dá para separar depois.')) { fazer(() => api(`pessoas/${p.id}/juntar`, 'POST', { em }), recarregar); fechar(); } }}>
           <option value="">escolher…</option>
           {outras.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
         </select></label>}
       <button onClick={() => { fazer(() => api(`pessoas/${p.id}`, 'PATCH', { oculta: true }), recarregar); fechar(); }}>Ocultar (não é uma pessoa)</button>
-    </div>
+      </details>
+    </div></Papel>
   );
 }

@@ -12,12 +12,13 @@ import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 import { confirmado } from '../../lib/checagem';
 import { TIPOS } from '../../lib/tempo';
 import { RELACOES, VINCULOS } from '../../lib/relacoes';
+import fibra from '../texturas/papel.webp';
 
 type XY = { x: number; y: number };
 const CONCLUSAO = 0;
 
 const COLUNA = 340;
-const CORES = ['#b3202a', '#1f5f99', '#2e7d4f', '#c77800', '#6b3fa0', '#0f7c80'];
+const CORES = ['#a3202a', '#27507a', '#2f6b47', '#a8690f', '#5a3f7d', '#1d6468'];
 
 /** Tamanho e conteúdo do papel de um ponto; sem ponto, é o post-it da conclusão. */
 function papel(p?: Ponto, resumo = '') {
@@ -66,7 +67,15 @@ function desenhar(pontos: Ponto[]) {
     pos.set(p.id, { x: -nivel * COLUNA, y: meio });
     return meio;
   };
-  for (const r of raizes) { por(r, 0); y += 30; }
+  // Assuntos fechados seguidos se alternam em duas colunas: o quadro fica mais baixo e a letra, maior.
+  let lado = [0, 0], vez = 0;
+  for (const r of raizes) {
+    if (filhos(r.id).length) { y = Math.max(y, ...lado); por(r, 0); y += 30; lado = [y, y]; vez = 0; continue; }
+    const alto = papel(r).h + 44;
+    pos.set(r.id, { x: -vez * 300, y: lado[vez] + alto / 2 });
+    lado[vez] += alto; vez = lado[0] <= lado[1] ? 0 : 1;
+  }
+  y = Math.max(y, ...lado);
   const metade = y / 2;
   for (const [id, p] of pos) pos.set(id, { x: p.x, y: p.y - metade });
   for (const p of arvore) if (p.pos) pos.set(p.id, p.pos);
@@ -90,8 +99,8 @@ function desenhar(pontos: Ponto[]) {
 /** Fio de alfinete a alfinete, com uma leve barriga. */
 const fio = (a: XY, b: XY) => `M${a.x} ${a.y} Q${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + Math.min(26, Math.hypot(b.x - a.x, b.y - a.y) / 14)} ${b.x} ${b.y}`;
 
-export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
-  id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean;
+export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }: {
+  id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean; verPessoas: boolean;
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   const [tam, setTam] = useState({ w: 0, h: 0 });
@@ -100,7 +109,6 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   const [arrasto, setArrasto] = useState<{ id: number; de: XY; para: XY; alvo: number | null } | null>(null);
   const [elo, setElo] = useState<{ de: number; para: number; x: number; y: number } | null>(null);
   const gesto = useRef<{ tipo: 'no' | 'fundo' | 'pessoa'; id: number; x: number; y: number; andou: boolean } | null>(null);
-  const [verPessoas, setVerPessoas] = useState(true);
   const [pessoaSel, setPessoaSel] = useState<number | null>(null);
 
   const todos = montarPontos(dados);
@@ -122,17 +130,26 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
       if (a && porId.has(a.id)) visiveis.add(a.id);
     }
     const grande = x.apelidos.includes(principal), w = grande ? 180 : 130;
-    return { ...x, dela, visiveis: [...visiveis], principal: grande, w, h: w + 30 };
+    const linhasNome = quebrar(x.nome, Math.floor(w / 8), 2);
+    return { ...x, dela, visiveis: [...visiveis], principal: grande, w, linhasNome, h: w + 14 + linhasNome.length * 18 };
   }).filter((x) => x.principal || x.dela.length);
   const esquerda = Math.min(0, ...[...pos.values()].map((p) => p.x)) - COLUNA;
   const altura = (x: (typeof gente)[number]) => (x.visiveis.length ? x.visiveis.reduce((s, i) => s + pos.get(i)!.y, 0) / x.visiveis.length : 0);
   const lugar = new Map<number, XY>();
-  let chao = -Infinity;
-  for (const x of [...gente].sort((a, b) => altura(a) - altura(b))) {
-    const y = Math.max(altura(x), chao + x.h / 2);
-    lugar.set(x.id, x.pos ?? { x: esquerda, y });
-    chao = y + x.h / 2 + 30;
+  // Muita gente vira várias colunas, para a fila de fotos não encolher o quadro.
+  const ys = [...pos.values()].map((p) => p.y), topoY = Math.min(...ys) - 60, baseY = Math.max(Math.max(...ys) + 60, topoY + 640);
+  const soltas = gente.filter((x) => !x.pos).sort((a, b) => altura(a) - altura(b));
+  const colunas = Math.ceil(soltas.reduce((s, x) => s + x.h + 30, 0) / (baseY - topoY));
+  for (let c = 0; c < colunas; c++) {
+    const fila = soltas.filter((_, i) => i % colunas === c);
+    let chao = topoY, falta = fila.reduce((s, x) => s + x.h + 30, 0);
+    for (const x of fila) {
+      const y = Math.max(chao, Math.min(altura(x) - x.h / 2, baseY - falta)) + x.h / 2;
+      lugar.set(x.id, { x: esquerda - c * 200, y });
+      chao = y + x.h / 2 + 30; falta -= x.h + 30;
+    }
   }
+  for (const x of gente) if (x.pos) lugar.set(x.id, x.pos);
   if (arrasto && arrasto.id < 0) lugar.set(-arrasto.id, arrasto.para);
   const { b, texto } = estadoConclusao(dados);
   const resumo = texto ? frase(texto) : b.ativos.length ? 'Clique para a IA escrever.' : 'Nenhum ponto ligado.';
@@ -165,7 +182,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
     const l = [...pos].map(([i, p]) => { const t = papel(porId.get(i), resumo); return caixaDe(p, t.w, t.h); })
       .concat(gente.map((x) => caixaDe(lugar.get(x.id)!, x.w, x.h)));
     const x0 = Math.min(...l.map((c) => c.x0)), x1 = Math.max(...l.map((c) => c.x1)), y0 = Math.min(...l.map((c) => c.y0)), y1 = Math.max(...l.map((c) => c.y1));
-    const topo = 112, pe_ = 34, z = Math.min(1.15, (tam.w - 40) / (x1 - x0), (tam.h - topo - pe_) / (y1 - y0));
+    const topo = 76, pe_ = 30, z = Math.min(1.15, (tam.w - 70) / (x1 - x0), (tam.h - topo - pe_) / (y1 - y0));
     setVista({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - (topo - pe_) / 2 / z, z });
   };
   // Refaz o enquadramento ao abrir ou fechar um ramo e quando a janela muda.
@@ -173,6 +190,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   useEffect(() => { if (tam.w && pontos.length) enquadrar(); }, [desenho]);
 
   const v = vista ?? { x: -60, y: 0, z: 0.8 };
+  const ladrilho = Math.round(900 * v.z);
   const mundo = (e: React.PointerEvent): XY => {
     const r = caixa.current!.getBoundingClientRect();
     return { x: v.x + (e.clientX - r.left - r.width / 2) / v.z, y: v.y + (e.clientY - r.top - r.height / 2) / v.z };
@@ -227,7 +245,8 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   };
 
   const escolhido = sel ? porId.get(sel) : undefined;
-  const lugarCartao = (p: XY, r: number, alto = 440) => {
+  const lugarCartao = (p: XY, r: number) => {
+    const alto = Math.min(520, tam.h * 0.62) + 70; // o máximo da folha, no globals.css
     const t = tela(p), larg = Math.min(360, tam.w - 24), esq = t.x + r * v.z + 24 + larg > tam.w;
     return { left: Math.max(12, Math.min(tam.w - larg - 12, esq ? t.x - r * v.z - 24 - larg : t.x + r * v.z + 24)), top: Math.max(70, Math.min(tam.h - alto, t.y - 90)), width: larg };
   };
@@ -252,11 +271,22 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
   return (
     <div ref={caixa} className="tabuleiro"
       onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.flutua')) apertar(e, 'fundo'); }} onPointerMove={mover} onPointerUp={soltar}>
+      {/* Camada própria: ao arrastar o fundo ela só desliza, sem redesenhar a cortiça. */}
+      <div className="cortica" style={{ inset: -ladrilho, backgroundSize: ladrilho, transform: `translate(${(tam.w / 2 - v.x * v.z) % ladrilho}px,${(tam.h / 2 - v.y * v.z) % ladrilho}px)` }} />
       <svg width={tam.w} height={tam.h} viewBox={`${v.x - tam.w / 2 / v.z} ${v.y - tam.h / 2 / v.z} ${(tam.w || 1) / v.z} ${(tam.h || 1) / v.z}`}>
+        <defs>
+          <pattern id="fibra" width={512} height={512} patternUnits="userSpaceOnUse"><image href={fibra.src} width={512} height={512} /></pattern>
+          <linearGradient id="luz" x2="0.25" y2="1"><stop stopOpacity={0.13} /><stop offset="0.16" stopOpacity={0.02} /><stop offset="0.6" stopColor="#fff" stopOpacity={0.16} /><stop offset="1" stopOpacity={0.12} /></linearGradient>
+          <linearGradient id="vidro" x2="1" y2="1"><stop stopColor="#fff" stopOpacity={0.34} /><stop offset="0.42" stopColor="#fff" stopOpacity={0.05} /><stop offset="0.43" stopColor="#fff" stopOpacity={0} /><stop offset="1" stopOpacity={0.18} /></linearGradient>
+          <radialGradient id="brilho" cx="0.34" cy="0.3" r="0.75"><stop stopColor="#fff" stopOpacity={0.95} /><stop offset="0.22" stopColor="#fff" stopOpacity={0.3} /><stop offset="0.5" stopOpacity={0} /><stop offset="1" stopOpacity={0.6} /></radialGradient>
+        </defs>
         {pontos.map((p) => {
           const a = pos.get(p.id)!, { w, h, partes, corpo, topo, tipo: forma } = papel(p), ded = p.tipo === 'deducao';
           const tipo = forma !== 'postit' ? forma : ded ? (p.estado !== 'confirmado' ? 'lilas' : 'ficha') : p.e_linha ? 'assunto' : 'nota';
           const y0 = -h / 2, yTitulo = y0 + (topo ? 54 : 34), yCorpo = yTitulo + partes.length * 22 + 6;
+          const contorno = forma === 'recorte' ? rasgado(w, h)
+            : forma === 'pasta' ? `M${-w / 2} ${y0 + 6} v-14 h74 l12 14 H${w / 2} V${h / 2} H${-w / 2} Z`
+            : `M${-w / 2} ${y0} H${w / 2} L${w / 2 - 2} ${h / 2 - 5} Q${w / 6} ${h / 2 + 3} ${-w / 2} ${h / 2} Z`; // post-it com a ponta levantada
           const duas = (p.leituras?.length ?? 0) > 1;
           const vale = conta.has(p.id);
           const escondidos = ded ? 0 : p.guardados;
@@ -265,13 +295,12 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
               className={`no ${tipo} ${p.estado}${vale ? '' : ' desligado'}${sel === p.id ? ' aceso' : ''}${arrasto?.alvo === p.id ? ' alvo' : ''}${ded && !p.texto ? ' pensando' : ''}`}>
               <g className="corpo-no">
                 <g transform={`rotate(${giro(p.id)} 0 ${10 - h / 2})`}>
-                  {forma === 'recorte' ? <path d={rasgado(w, h)} className="folha" />
-                    : forma === 'pasta' ? <path d={`M${-w / 2} ${y0 + 6} v-14 h74 l12 14 H${w / 2} V${h / 2} H${-w / 2} Z`} className="folha" />
-                    : <rect x={-w / 2} y={y0} width={w} height={h} className="folha" />}
+                  <path d={contorno} className="folha" />
+                  <path d={contorno} fill="url(#fibra)" /><path d={contorno} fill="url(#luz)" />
                   {duas && <rect x={p.leitura ? -w / 2 : 0} y={y0} width={w / 2} height={h} className="meia" />}
                   {topo && <><text y={y0 + 32} textAnchor="middle" className="topo">{topo}</text>
                     <path d={`M${12 - w / 2} ${y0 + 39} H${w / 2 - 12}`} className="regua" /></>}
-                  {TIPOS[p.categoria ?? ''] && <text x={14 - w / 2} y={y0 + 16} fontSize="15">{TIPOS[p.categoria!][0]}<title>{TIPOS[p.categoria!][1]}</title></text>}
+                  {TIPOS[p.categoria ?? ''] && <text x={14 - w / 2} y={y0 + 16} fontSize="15" className="tipo">{TIPOS[p.categoria!][0]}<title>{TIPOS[p.categoria!][1]}</title></text>}
                   <text y={yTitulo} textAnchor="middle" className="manchete">{partes.map((t, i) => <tspan key={i} x={0} dy={i ? 22 : 0}>{t}</tspan>)}</text>
                   {corpo.length > 0 && <text y={yCorpo + 8} textAnchor="middle" className="resumo">{corpo.map((t, i) => <tspan key={i} x={0} dy={i ? 19 : 0}>{t}</tspan>)}</text>}
                 </g>
@@ -291,11 +320,15 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
             <g key={`p${x.id}`} transform={`translate(${a.x} ${a.y})`} className={`pessoa${pessoaSel === x.id ? ' aceso' : ''}`} onPointerDown={(e) => apertar(e, 'pessoa', x.id)}>
               <g transform={`rotate(${giro(x.id + 3)} 0 ${10 - x.h / 2})`}>
                 <rect x={-x.w / 2} y={-x.h / 2} width={x.w} height={x.h} className="folha" />
-                <rect x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} className="sem-foto" />
-                {x.foto ? <image href={urlFoto(x)} x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} preserveAspectRatio="xMidYMin slice" />
-                  : <text y={20 - x.h / 2 + foto / 2} textAnchor="middle" className="iniciais">{x.nome.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}</text>}
+                <rect x={-x.w / 2} y={-x.h / 2} width={x.w} height={x.h} fill="url(#fibra)" />
+                <svg x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} viewBox="0 0 100 100">
+                  <rect width={100} height={100} className="sem-foto" />
+                  {!x.foto && <path d="M50 20a17 19 0 0 1 9 35v6c16 4 27 10 29 39H12c2-29 13-35 29-39v-6a17 19 0 0 1 9-35z" className="vulto" />}
+                </svg>
+                {x.foto && <image href={urlFoto(x)} x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} preserveAspectRatio="xMidYMin slice" />}
+                <rect x={-foto / 2} y={8 - x.h / 2} width={foto} height={foto} fill="url(#vidro)" />
                 {(x.sugestao || x.auto || (x.candidata_info && !x.foto)) && <text x={x.w / 2 - 14} y={24 - x.h / 2} textAnchor="middle" className="duvida">?<title>{x.sugestao ? 'Já existe no banco: abra para vincular' : x.auto ? 'Preenchido automaticamente: confira' : 'Há uma foto de notícia para você confirmar'}</title></text>}
-                <text y={x.h / 2 - 11} textAnchor="middle" className="nome">{quebrar(x.nome, Math.floor(x.w / 10), 1)[0]}</text>
+                <text y={foto + 26 - x.h / 2} textAnchor="middle" className="nome">{x.linhasNome.map((n, i) => <tspan key={i} x={0} dy={i ? 18 : 0}>{n}</tspan>)}</text>
               </g>
             </g>
           );
@@ -306,7 +339,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
             <g transform={`translate(${a.x} ${a.y})`} className={`no conclusao${b.ativos.length ? '' : ' desligado'}${texto ? '' : ' antiga'}${sel === CONCLUSAO ? ' aceso' : ''}`}
               onPointerDown={(e) => apertar(e, 'no', CONCLUSAO)}>
               <g className="corpo-no">
-                <rect x={-w / 2} y={-h / 2} width={w} height={h} className="folha" />
+                {['folha', 'fibra', 'luz'].map((c) => <rect key={c} x={-w / 2} y={-h / 2} width={w} height={h} className={c} fill={`url(#${c})`} />)}
                 <text y={40 - h / 2} textAnchor="middle" className="carimbo">CONCLUSÃO</text>
                 <text y={70 - h / 2} textAnchor="middle" className="resumo">{corpo.map((t, i) => <tspan key={i} x={0} dy={i ? 20 : 0}>{t}</tspan>)}</text>
               </g>
@@ -318,7 +351,9 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
           const d = fio(alfinete(l.de), alfinete(l.para));
           return (
             <g key={`${l.de}-${l.para}`} className={`linha-fio ${l.tipo}${l.acesa ? '' : ' apagada'}${confirmado(l.de, todos, conta) ? '' : ' nao-confirmada'}`}>
+              <path d={d} className="sombra" />
               <path d={d} className="corpo" stroke={l.tipo.includes('sugerida') ? '#8e5fd0' : cor(l.de)} />
+              <path d={d} className="trama" />
               {l.tipo.startsWith('elo') && <path d={d} className="pega" onPointerDown={(e) => { e.stopPropagation(); const r = caixa.current!.getBoundingClientRect(); setElo({ de: l.de, para: l.para, x: e.clientX - r.left, y: e.clientY - r.top }); }} />}
             </g>
           );
@@ -346,33 +381,26 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc }: {
         {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
         {[...pontos.map((p) => ({ k: `${p.id}`, c: alfinete(p.id), cor: cor(p.id) })), ...gente.map((x) => ({ k: `p${x.id}`, c: alfinetePessoa(x), cor: CORES[0] })),
           ...(pontos.length ? [{ k: 'c', c: alfinete(CONCLUSAO), cor: CORES[3] }] : [])].map((x) => (
-          <g key={x.k} className="alfinete" transform={`translate(${x.c.x} ${x.c.y})`}><circle r={7} fill={x.cor} /><circle cx={-2} cy={-2} r={2} /></g>))}
+          <g key={x.k} className="alfinete" transform={`translate(${x.c.x} ${x.c.y})`}><ellipse cx={6} cy={9} rx={9} ry={6} className="sombra" /><circle r={9} fill={x.cor} /><circle r={9} fill="url(#brilho)" /></g>))}
       </svg>
       {escolhido && !arrasto && <div className="flutua" style={lugarCartao(pos.get(escolhido.id)!, papel(escolhido).w / 2)}>
         <CartaoPonto key={escolhido.id} p={escolhido} todos={todos} busca={dados.ramos.filter((r: any) => r.ponto_id === escolhido.id).at(-1)} recarregar={recarregar} escolher={setSel} fechar={() => setSel(null)} />
       </div>}
-      {sel === CONCLUSAO && <div className="flutua" style={lugarCartao(pos.get(CONCLUSAO)!, papel(undefined, resumo).w / 2, 600)}>
+      {sel === CONCLUSAO && <div className="flutua" style={lugarCartao(pos.get(CONCLUSAO)!, papel(undefined, resumo).w / 2)}>
         <Conclusao id={id} dados={dados} recarregar={recarregar} escolher={setSel} fechar={() => setSel(null)} />
       </div>}
       {(() => {
         const x = gente.find((g) => g.id === pessoaSel);
-        return x && !arrasto && <div className="flutua" style={lugarCartao(lugar.get(x.id)!, x.w / 2, 520)}>
+        return x && !arrasto && <div className="flutua" style={lugarCartao(lugar.get(x.id)!, x.w / 2)}>
           <CartaoPessoa key={x.id} p={x} outras={(dados.pessoas as Pessoa[]).filter((o) => o.id !== x.id)} pontos={x.dela} vinculos={dados.vinculos ?? []} todos={todos} recarregar={recarregar}
             escolher={(i) => { setPessoaSel(null); setSel(i); }} fechar={() => setPessoaSel(null)} />
         </div>;
       })()}
-      {dados.pessoas.length > 0 && <div className="flutua pessoas-barra">
-        <button onClick={() => setVerPessoas(!verPessoas)}>👤 {verPessoas ? 'esconder' : 'mostrar'} pessoas</button>
-        {(dados.pessoas as Pessoa[]).some((p) => p.oculta) && <button onClick={() => fazer(() => Promise.all((dados.pessoas as Pessoa[]).filter((p) => p.oculta).map((p) => api(`pessoas/${p.id}`, 'PATCH', { oculta: false }))), recarregar)}>restaurar ocultas</button>}
-      </div>}
       {elo && <div className="flutua desfazer" style={{ left: elo.x + 8, top: elo.y + 8 }}>
-        <button onClick={() => { fazer(() => api(`casos/${id}/soltar`, 'POST', { de: elo.de, para: elo.para }), recarregar); setElo(null); }}>✂ Desfazer ligação</button>
+        <button onClick={() => { fazer(() => api(`casos/${id}/soltar`, 'POST', { de: elo.de, para: elo.para }), recarregar); setElo(null); }}>Desfazer ligação</button>
         <button onClick={() => setElo(null)}>✕</button>
       </div>}
-      {pontos.length > 1 && <div className="flutua centralizar">
-        <button onClick={() => { if (confirm('Refazer a posição de todos os pontos? O que você arrastou volta ao lugar automático.')) { setMovidos({}); fazer(() => api(`casos/${id}/arrumar`, 'POST'), recarregar); } }}>▦ arrumar</button>
-        <button onClick={enquadrar}>⌖ enquadrar</button>
-      </div>}
+      {pontos.length > 1 && <button className="flutua enquadrar" onClick={enquadrar} title="Ver o quadro inteiro" aria-label="Ver o quadro inteiro">⛶</button>}
     </div>
   );
 }

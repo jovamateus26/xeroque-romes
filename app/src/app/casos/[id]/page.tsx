@@ -1,7 +1,8 @@
 'use client';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { api, useDados, fazer, Selo, hora, Link_, TabelaTarefas, type Tarefa } from '../../componentes/base';
+import { api, useDados, fazer, Selo, hora, Link_, Menu, TabelaTarefas, type Tarefa } from '../../componentes/base';
 import { Origem, NaoAbertas } from '../../componentes/linhas';
 import { montarPontos, nomeDe } from '../../componentes/pontos';
 import { Rede } from '../../componentes/rede';
@@ -11,7 +12,9 @@ import { PERFIS } from '../../../lib/ficha';
 import { TIPOS, dataPorExtenso, linhaDoTempo } from '../../../lib/tempo';
 
 const ETAPAS: Record<string, string> = { entender: 'entendendo o pedido', buscar: 'buscando', triar: 'escolhendo o que abrir', buscar2: 'buscando a origem', triar2: 'escolhendo o que abrir', ler: 'lendo as páginas', ler2: 'lendo as páginas', montar: 'montando os pontos', fim: 'trabalhando' };
-const PAINEIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['m', 'M', 'Material'], ['t', 'T', 'Tarefas'], ['l', 'L', 'Linha do tempo'], ['e', 'E', 'Entendimento'], ['f', 'F', 'Ficha'], ['d', 'D', 'Decisões'], ['r', 'R', 'Relatório'], ['F1', 'F1', 'Ajuda']];
+/** Tecla, como ela aparece no menu e o painel que abre. */
+const PRINCIPAIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['l', 'L', 'Linha do tempo'], ['m', 'M', 'Material'], ['r', 'R', 'Relatório']];
+const BASTIDORES: [string, string, string][] = [['f', 'F', 'Ficha'], ['e', 'E', 'Entendimento'], ['t', 'T', 'Tarefas'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
 
 export default function PaginaCaso() {
   const { id } = useParams<{ id: string }>();
@@ -19,6 +22,8 @@ export default function PaginaCaso() {
   const [painel, setPainel] = useState<string | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [verDesc, setVerDesc] = useState(false);
+  const [verPessoas, setVerPessoas] = useState(true);
+  const [arrumado, setArrumado] = useState(0);
   const { dados, erro, recarregar } = useDados(`casos/${id}`, 2000);
 
   const abrir = (nome: string) => {
@@ -28,9 +33,10 @@ export default function PaginaCaso() {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'Escape') { if (painel) setPainel(null); else if (sel !== null) setSel(null); else rotas.push('/'); return; }
-      if ((e.target as HTMLElement).closest('input,textarea,select,button,summary,a')) return;
-      const achou = PAINEIS.find(([k]) => k === e.key || k === e.key.toLowerCase());
+      if (e.key === 'Escape') { if (document.querySelector(':popover-open')) return; if (painel) setPainel(null); else setSel(null); return; }
+      if ((e.target as HTMLElement).closest('input,textarea,select')) return;
+      if (e.key === ' ' && (e.target as HTMLElement).closest('button,summary,a')) return; // espaço aciona o botão em foco
+      const achou = [...PRINCIPAIS, ...BASTIDORES].find(([k]) => k === e.key || k === e.key.toLowerCase());
       if (achou) { e.preventDefault(); abrir(achou[2]); }
     };
     window.addEventListener('keydown', tecla);
@@ -41,40 +47,53 @@ export default function PaginaCaso() {
   const { caso, agora } = dados;
   const acao = (a: string) => fazer(() => api(`casos/${id}/acao`, 'POST', { acao: a }), recarregar);
   const antigo = !caso.entendimento?.elementos && caso.estado === 'concluido';
+  const item = ([, tecla, nome]: [string, string, string]) => <button key={nome} onClick={() => abrir(nome)}>{nome}<kbd>{tecla}</kbd></button>;
+  const ocultas = dados.pessoas.filter((p: any) => p.oculta);
+  const arrumar = () => confirm('Refazer a posição de todos os pontos? O que você arrastou volta ao lugar automático.')
+    && fazer(() => api(`casos/${id}/arrumar`, 'POST'), async () => { await recarregar(); setArrumado((n) => n + 1); }); // remonta o quadro, sem as posições locais
   const andando = caso.livre?.ligado || dados.ramos.some((r: any) => r.etapa !== 'fim');
 
   return (
     <div className="quadro">
-      <Rede key={id} id={id} dados={dados} recarregar={recarregar} sel={sel} setSel={setSel} verDesc={verDesc} />
+      <Rede key={`${id}-${arrumado}`} id={id} dados={dados} recarregar={recarregar} sel={sel} setSel={setSel} verDesc={verDesc} verPessoas={verPessoas} />
       <div className="topo-caso">
-        <div className="titulo-caso">{caso.titulo}</div>
-        <div className="pergunta">{caso.entendimento?.pergunta ?? caso.alegacao}</div>
-        <div className="estado">
-          {caso.estado === 'rodando' ? <><span className="ponto-vivo" /> {agora[0]?.descricao ?? ETAPAS[caso.etapa]}</> : caso.estado}
-          {caso.estado === 'novo' && <button className="elo" onClick={() => acao('iniciar')}>▶ investigar</button>}
-          {caso.estado === 'rodando' && <button className="elo" onClick={() => acao('pausar')}>pausar</button>}
-          {['pausado', 'cancelado'].includes(caso.estado) && <button className="elo" onClick={() => acao('retomar')}>▶ retomar</button>}
-          {andando && <button className="elo" onClick={() => fazer(() => api(`casos/${id}/livre`, 'POST', { parar: true }), recarregar)}>■ parar o aprofundamento</button>}
-        </div>
-        <div className="estado">
+        <details>
+          <summary className="titulo-caso">{caso.titulo}</summary>
+          <div className="pergunta">{caso.entendimento?.pergunta ?? caso.alegacao}</div>
           <button className="elo" onClick={() => abrir('Ficha')}>{caso.ficha ? [PERFIS[caso.ficha.perfil]?.nome, caso.ficha.finalidade].filter(Boolean).join(' · ').slice(0, 90) || 'ficha do caso' : 'preencher a ficha do caso'}</button>
-        </div>
+        </details>
+        {(caso.estado !== 'concluido' || andando) && <div className="estado">
+          {caso.estado === 'rodando' ? <><span className="ponto-vivo" /> {agora[0]?.descricao ?? ETAPAS[caso.etapa]}</> : caso.estado !== 'concluido' && caso.estado}
+          {caso.estado === 'novo' && <button className="elo" onClick={() => acao('iniciar')}>investigar</button>}
+          {caso.estado === 'rodando' && <button className="elo" onClick={() => acao('pausar')}>pausar</button>}
+          {['pausado', 'cancelado'].includes(caso.estado) && <button className="elo" onClick={() => acao('retomar')}>retomar</button>}
+          {andando && <button className="elo" onClick={() => fazer(() => api(`casos/${id}/livre`, 'POST', { parar: true }), recarregar)}>parar o aprofundamento</button>}
+        </div>}
         <PrazoVencido id={id} titulo={caso.titulo} ficha={caso.ficha} depois={() => rotas.push('/')} />
         {caso.aviso && <div className="cartao perigo"><strong>A IA parou a investigação.</strong> {caso.aviso}<div><small>Confira a chave, a cota ou o crédito em Configurações e clique em retomar.</small></div></div>}
       </div>
-      <nav className="teclas">
-        {PAINEIS.map(([, tecla, nome]) => <button key={nome} className={painel === nome ? 'ativo' : ''} onClick={(e) => { e.currentTarget.blur(); abrir(nome); }}><kbd>{tecla}</kbd>{nome}</button>)}
-        <button onClick={() => rotas.push('/')}><kbd>Esc</kbd>Sair</button>
-      </nav>
+      <Menu id="menu-caso">
+        {PRINCIPAIS.map(item)}
+        <details><summary>Quadro</summary>
+          {dados.pessoas.length > 0 && <button onClick={() => setVerPessoas(!verPessoas)}>{verPessoas ? 'Esconder' : 'Mostrar'} pessoas</button>}
+          {ocultas.length > 0 && <button onClick={() => fazer(() => Promise.all(ocultas.map((p: any) => api(`pessoas/${p.id}`, 'PATCH', { oculta: false }))), recarregar)}>Restaurar pessoas ocultas ({ocultas.length})</button>}
+          <button onClick={() => setVerDesc(!verDesc)}>{verDesc ? 'Esconder' : 'Mostrar'} descartados</button>
+          <button onClick={arrumar}>Arrumar posições</button>
+          <button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar “A classificar” <small>1 chamada à IA</small></button>
+          <button onClick={() => fazer(() => api(`casos/${id}/sugerir`, 'POST'), recarregar)}>Sugerir deduções <small>1 chamada à IA</small></button>
+        </details>
+        <details><summary>Bastidores e ajuda</summary>{BASTIDORES.map(item)}</details>
+        <hr />
+        <Link href="/">Todos os casos</Link>
+      </Menu>
       {antigo && <div className="centro-quadro cartao">
-        Este caso é de uma versão anterior e não tem pontos. O material continua guardado (tecla M).
+        Este caso é de uma versão anterior e não tem pontos. O material continua guardado (☰, Material).
         <div><button onClick={() => confirm('A conclusão antiga deste caso será substituída (o material fica). Para guardá-lo como está, crie um caso novo com a mesma frase. Continuar?') && fazer(() => api(`casos/${id}/entendimento`, 'PUT', {}), recarregar)}>Investigar de novo, do jeito novo</button></div>
       </div>}
       {!antigo && !dados.pontos.length && <div className="centro-quadro vazio">{caso.estado === 'concluido' ? 'Nenhum ponto ligado à pergunta foi encontrado.' : 'Os pontos aparecem quando as páginas forem lidas.'}</div>}
 
       {painel && <aside className="gaveta">
         <div className="linha"><h2 style={{ margin: 0 }}>{painel}</h2><button className="fim" onClick={() => setPainel(null)}>Fechar</button></div>
-        <p><small>{caso.alegacao}</small></p>
         {painel === 'Pistas' && <>
           {(() => {
             const todos = montarPontos(dados).filter((p) => verDesc || (p.estado !== 'descartado' && !p.repete));
@@ -111,16 +130,16 @@ export default function PaginaCaso() {
           <CamposFicha ficha={caso.ficha} />
           <button className="primario">Salvar ficha</button>
         </form>}
-        {painel === 'Ajuda' && <Ajuda id={id} verDesc={verDesc} setVerDesc={setVerDesc} recarregar={recarregar} />}
+        {painel === 'Ajuda' && <Ajuda />}
       </aside>}
     </div>
   );
 }
 
-function Ajuda({ id, verDesc, setVerDesc, recarregar }: any) {
+function Ajuda() {
   return (
-    <>
       <ul>
+        <li>Tudo fica no botão <b>☰</b>. As letras ao lado de cada item são atalhos de teclado. <b>Esc</b> fecha o que estiver aberto.</li>
         <li><b>Post-it</b> é resumo da IA (azul: assunto). <b>Recorte de jornal</b> é notícia ou página; <b>pasta</b> é documento. Polaroide é pessoa ou empresa.</li>
         <li>Cada ponto tem um fio só, para de onde nasceu. <b>+N</b> abre o ramo; <b>−</b> fecha. Fechado continua contando.</li>
         <li><b>Desligar</b> um ponto tira da conclusão ele e tudo o que nasceu dele.</li>
@@ -130,12 +149,8 @@ function Ajuda({ id, verDesc, setVerDesc, recarregar }: any) {
         <li>Clique num fio de dedução para desfazer a ligação. Clique num ponto para ver o cartão.</li>
         <li>No cartão: criar linha de investigação, aprofundar (só ali há busca nova), desligar.</li>
         <li><b>Fio contínuo</b>: confirmado (nota A1, A2, B1 ou B2). <b>Tracejado</b>: não confirmado. Dê as notas no cartão do ponto. O fio de um assunto ou dedução só fica contínuo se tudo o que o sustenta for confirmado.</li>
-        <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Cartaz pardo: conclusão. A cor do fio indica o assunto.</li>
+        <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Folha parda: conclusão. Papel escurecido: desligado. A cor do fio indica o assunto.</li>
       </ul>
-      <p><button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar o que está em “A classificar” (1 chamada)</button></p>
-      <p><button onClick={() => fazer(() => api(`casos/${id}/sugerir`, 'POST'), recarregar)}>Sugerir deduções entre linhas (1 chamada)</button></p>
-      <label className="linha"><input type="checkbox" checked={verDesc} onChange={(e) => setVerDesc(e.target.checked)} /> ver descartados</label>
-    </>
   );
 }
 

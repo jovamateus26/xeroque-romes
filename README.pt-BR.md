@@ -12,7 +12,7 @@ Investigador local: não dá "verdadeiro ou falso". Traça linhas, mostra o mate
 4. **Mural de investigação (tela cheia), com post-its, polaroides e fios:** arraste um ponto até outro para ligar; nasce uma dedução que usa só os pontos ligados. O sistema também sugere deduções (lilás). Clique num ponto para ver o cartão; num fio, para desfazer; numa dedução meio azul, meio branca, de novo, para trocar de leitura.
 5. **Conclusão (esfera dourada):** muda com os pontos ligados ou desligados; o texto só é reescrito no botão.
 
-Atalhos: Espaço (pistas), C (conclusão), M (material), T (tarefas), E (entendimento), D (decisões), F1 (ajuda, agrupar e sugerir deduções), Esc (fechar ou sair).
+Tudo fica no botão ☰ do quadro. Atalhos: Espaço (pistas), C (conclusão), L (linha do tempo), M (material), R (relatório), F (ficha), E (entendimento), T (tarefas), D (decisões), F1 (ajuda), Esc (fechar). Para voltar à lista: ☰, Todos os casos.
 
 Se o provedor de IA recusar (chave, cota, crédito ou modelo), o caso pausa e a tela mostra o motivo.
 
@@ -51,7 +51,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 | `app/src/lib/pipeline.ts` | Passos da investigação e pedidos à IA |
 | `app/src/lib/entendimento.ts` | Entendimento do pedido (parte em código) |
 | `app/src/lib/linhas.ts` | Elementos centrais, balanço e origens independentes |
-| `app/src/app/componentes/rede.tsx` e `arte.ts` | Quadro de deduções (SVG e canvas próprios) |
+| `app/src/app/componentes/rede.tsx` e `app/src/app/texturas/` | Quadro (SVG) e as texturas de cortiça, papel e moldura, geradas por código |
 | `app/src/lib/peneira.ts` | Filtro de trechos e conferência de citações |
 | `app/src/lib/captura.ts` | Busca (SearXNG) e captura de páginas |
 | `app/src/lib/schema.sql` | Banco (PostgreSQL) |

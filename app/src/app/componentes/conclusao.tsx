@@ -39,15 +39,18 @@ export function Conclusao({ id, dados, recarregar, escolher, fechar }: { id: str
       {texto ? <p className="longo">{citar(texto)}</p>
         : anterior ? <p className="longo velho"><small>Texto de outra combinação de pontos:</small><br />{citar(anterior)}</p>
         : <p>Ainda sem texto para estes pontos.</p>}
+      {b.avisos.map((a) => <p key={a} className="alerta">{a}</p>)}
+      {!texto && <div className="acoes"><button className="forte" disabled={!b.ativos.length || escrevendo} onClick={() => fazer(() => api(`casos/${id}/conclusao`, 'POST'), recarregar)}>{escrevendo ? 'escrevendo…' : 'Atualizar conclusão'}</button></div>}
+      <details name="secao"><summary>O que está contando ({b.pistas + b.deducoes})</summary>
       <p className="miudo">{b.pistas} informação(ões) e {b.deducoes} dedução(ões) contando · {b.sites} site(s) · {b.independentes} origem(ns) independente(s)</p>
       <p className="miudo">Só conta o que está ligado{fechadas ? `; ${fechadas} informação(ões) contando estão dentro de linhas fechadas (abra pelo +N)` : ''}.</p>
       <div className="miudo">Linhas:
         {assuntos.map((l) => <label key={l.id} className="base"><input type="checkbox" checked={l.ativo} onChange={() => fazer(() => api(`pontos/${l.id}`, 'PATCH', { ativo: !l.ativo }), recarregar)} />
           <button className="elo" onClick={() => escolher(l.id)}>{nomeDe(l)}</button> <span>{l.membros.filter((m) => contados.has(m)).length} de {l.membros.length}</span></label>)}
       </div>
-      {b.avisos.map((a) => <p key={a} className="alerta">⚠ {a}</p>)}
+      </details>
+      <details name="secao"><summary>Combinações salvas ({combinacoes.length})</summary>
       <div className="acoes">
-        {!texto && <button disabled={!b.ativos.length || escrevendo} onClick={() => fazer(() => api(`casos/${id}/conclusao`, 'POST'), recarregar)}>{escrevendo ? 'escrevendo…' : 'Atualizar conclusão'}</button>}
         <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="nome desta combinação" />
         <button disabled={!nome.trim()} onClick={() => fazer(() => api(`casos/${id}/combinacoes`, 'POST', { nome }), () => { setNome(''); recarregar(); })}>Salvar</button>
       </div>
@@ -58,6 +61,7 @@ export function Conclusao({ id, dados, recarregar, escolher, fechar }: { id: str
           <button className="elo" onClick={() => fazer(() => api(`combinacoes/${c.id}`, 'DELETE'), recarregar)}>apagar</button>
         </div>
       ))}
+      </details>
     </Papel>
   );
 }

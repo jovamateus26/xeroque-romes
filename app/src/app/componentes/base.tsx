@@ -40,6 +40,18 @@ export async function fazer(acao: () => Promise<unknown>, depois?: () => unknown
   try { await acao(); await depois?.(); } catch (e: any) { alert(e.message); }
 }
 
+/** Botão ☰ com a lista recolhida. Clicar fora ou Esc fecha (popover do navegador). */
+export function Menu({ id, children }: { id: string; children: ReactNode }) {
+  return (<>
+    <button className="abre-menu" popoverTarget={id} aria-label="Abrir o menu">☰</button>
+    <nav id={id} popover="auto" className="menu" onClick={(e) => {
+      if (!(e.target as HTMLElement).closest('button,a')) return;
+      e.currentTarget.hidePopover();
+      if (e.detail) (document.activeElement as HTMLElement | null)?.blur(); // com o mouse, o foco no ☰ roubaria a tecla Espaço
+    }}>{children}</nav>
+  </>);
+}
+
 export const Selo = ({ tipo, children }: { tipo: string; children?: ReactNode }) =>
   <span className={`selo ${tipo}`}>{children ?? tipo}</span>;
 
