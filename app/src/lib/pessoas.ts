@@ -66,3 +66,15 @@ export function aparece(apelidos: string[], p: Citavel) {
   const texto = ` ${chaveNome(`${p.titulo ?? ''} ${p.texto ?? ''} ${p.citacao ?? ''}`).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
   return apelidos.some((a) => a.length >= 4 && texto.includes(` ${a.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `));
 }
+
+/** Quem fica no centro do quadro: o escolhido por você; senão, com 2 menções ou mais, quem está no pedido, nos termos dele ou é o mais citado.
+ *  Ninguém serve: o centro é o tema. */
+export function escolherCentro<T extends { id: number; apelidos: string[]; n: number }>(
+  gente: T[], e: { quem?: string[]; elementos?: { termos: string[] }[] } | null | undefined, escolhido: number | null,
+): T | undefined {
+  const citados = gente.filter((x) => x.n >= 2);
+  const nomes = [...(e?.quem ?? []), ...(e?.elementos ?? []).flatMap((x) => x.termos)].map(chaveNome);
+  return gente.find((x) => x.id === escolhido)
+    ?? nomes.map((n) => citados.find((x) => x.apelidos.includes(n))).find(Boolean)
+    ?? [...citados].sort((a, b) => b.n - a.n)[0];
+}

@@ -4,14 +4,14 @@ import { api, fazer } from './base';
 import { montarPontos, Papel, nomeDe } from './pontos';
 import { balanco } from '../../lib/linhas';
 
-export function estadoConclusao(dados: any) {
+function estadoConclusao(dados: any) {
   const b = balanco(montarPontos(dados)), c = dados.caso.conclusao;
   const texto: string | undefined = c?.porCombinacao?.[b.chave];
-  return { b, texto, titulo: (texto && c.titulos?.[b.chave]) || 'Conclusão', anterior: c?.porCombinacao?.[c?.ultima] as string | undefined };
+  return { b, texto, titulo: (texto && c.titulos?.[b.chave]) || '', anterior: c?.porCombinacao?.[c?.ultima] as string | undefined };
 }
 
-/** O apoio é contado aqui, na hora; o texto só é reescrito pela IA no botão. */
-export function Conclusao({ id, dados, recarregar, escolher, fechar }: { id: string; dados: any; recarregar: () => void; escolher: (id: number) => void; fechar: () => void }) {
+/** Resumo do caso, ao lado do quadro. O apoio é contado aqui, na hora; o texto só é reescrito pela IA no botão. */
+export function Resumo({ id, dados, recarregar, escolher, fechar }: { id: string; dados: any; recarregar: () => void; escolher: (id: number) => void; fechar: () => void }) {
   const [nome, setNome] = useState('');
   const { combinacoes } = dados;
   const { b, texto, titulo, anterior } = estadoConclusao(dados);
@@ -35,12 +35,13 @@ export function Conclusao({ id, dados, recarregar, escolher, fechar }: { id: str
     });
   };
   return (
-    <Papel titulo={titulo} fechar={fechar}>
+    <aside className="resumo-caso"><Papel titulo="Resumo do caso" fechar={fechar}>
+      {titulo && <h3>{titulo}</h3>}
       {texto ? <p className="longo">{citar(texto)}</p>
         : anterior ? <p className="longo velho"><small>Texto de outra combinação de pontos:</small><br />{citar(anterior)}</p>
         : <p>Ainda sem texto para estes pontos.</p>}
       {b.avisos.map((a) => <p key={a} className="alerta">{a}</p>)}
-      {!texto && <div className="acoes"><button className="forte" disabled={!b.ativos.length || escrevendo} onClick={() => fazer(() => api(`casos/${id}/conclusao`, 'POST'), recarregar)}>{escrevendo ? 'escrevendo…' : 'Atualizar conclusão'}</button></div>}
+      {!texto && <div className="acoes"><button className="forte" disabled={!b.ativos.length || escrevendo} onClick={() => fazer(() => api(`casos/${id}/conclusao`, 'POST'), recarregar)}>{escrevendo ? 'escrevendo…' : 'Atualizar resumo'}</button></div>}
       <details name="secao"><summary>O que está contando ({b.pistas + b.deducoes})</summary>
       <p className="miudo">{b.pistas} informação(ões) e {b.deducoes} dedução(ões) contando · {b.sites} site(s) · {b.independentes} origem(ns) independente(s)</p>
       <p className="miudo">Só conta o que está ligado{fechadas ? `; ${fechadas} informação(ões) contando estão dentro de linhas fechadas (abra pelo +N)` : ''}.</p>
@@ -62,6 +63,6 @@ export function Conclusao({ id, dados, recarregar, escolher, fechar }: { id: str
         </div>
       ))}
       </details>
-    </Papel>
+    </Papel></aside>
   );
 }

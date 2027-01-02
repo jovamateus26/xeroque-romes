@@ -10,9 +10,9 @@ Investigador local: não dá "verdadeiro ou falso". Traça linhas, mostra o mate
 2. **Buscar e ler:** web, notícias, vídeos e redes. A IA escolhe o que abrir e busca a origem. Redes, vídeos e sites que bloqueiam ficam como pista.
 3. **Montar pontos:** o que tem relação com a pergunta vira uma pista, sem lado e sem rótulo de verdadeiro ou falso.
 4. **Mural de investigação (tela cheia), com post-its, polaroides e fios:** arraste um ponto até outro para ligar; nasce uma dedução que usa só os pontos ligados. O sistema também sugere deduções (lilás). Clique num ponto para ver o cartão; num fio, para desfazer; numa dedução meio azul, meio branca, de novo, para trocar de leitura.
-5. **Conclusão (esfera dourada):** muda com os pontos ligados ou desligados; o texto só é reescrito no botão.
+5. **Resumo do caso (painel ao lado do quadro):** muda com os pontos ligados ou desligados; o texto só é reescrito no botão.
 
-Tudo fica no botão ☰ do quadro. Atalhos: Espaço (pistas), C (conclusão), L (linha do tempo), M (material), R (relatório), F (ficha), E (entendimento), T (tarefas), D (decisões), F1 (ajuda), Esc (fechar). Para voltar à lista: ☰, Todos os casos.
+Tudo fica no botão ☰ do quadro. Atalhos: Espaço (pistas), C (resumo), L (linha do tempo), M (material), R (relatório), F (ficha), E (entendimento), T (tarefas), D (decisões), F1 (ajuda), Esc (fechar). Para voltar à lista: ☰, Todos os casos.
 
 Se o provedor de IA recusar (chave, cota, crédito ou modelo), o caso pausa e a tela mostra o motivo.
 
@@ -24,7 +24,7 @@ NVIDIA: crie a chave em build.nvidia.com, salve em Configurações e escolha o m
 
 ## Modelos
 
-**Gemini (recomendado):** em Configurações, informe só a chave e escolha o modelo. Uma primeira camada usa cerca de 6 a 7 chamadas; sugerir deduções, 1 (automático após a primeira camada); cada ligação, 1; aprofundar uma linha, 2; reescrever a conclusão, 1. Mover pontos não usa IA. No plano gratuito o Google usa o que é enviado.
+**Gemini (recomendado):** em Configurações, informe só a chave e escolha o modelo. Uma primeira camada usa cerca de 6 a 7 chamadas; sugerir deduções, 1 (automático após a primeira camada); cada ligação, 1; aprofundar uma linha, 2; reescrever o resumo, 1. Mover pontos não usa IA. No plano gratuito o Google usa o que é enviado.
 
 **Local (Ollama):** `granite4:350m` não serve; `qwen3.5:0.8b` é fraco; `qwen3.5:2b` funciona, mas é lento. O fluxo novo com modelo local não foi testado.
 
@@ -81,7 +81,7 @@ cd app && npm ci && npm test && npm run typecheck
 
 ## Pessoas e organizações
 
-Quem é citado no caso aparece no quadro, ligado aos pontos em que está: pessoas em polaroides; empresas, órgãos públicos e imprensa em cartões com faixa colorida. No cartão: enviar foto, juntar nomes repetidos, trocar entre pessoa e organização ou ocultar. Não entra na conclusão.
+Quem é citado no caso aparece no quadro com um fio só, para o assunto em que mais aparece; clicar acende todos os pontos em que está. O principal fica no centro: o app escolhe pelo pedido e pelas menções (sem ninguém, usa o tema), e **Colocar no centro**, no cartão, troca. Aparecem pessoas em polaroides; empresas, órgãos públicos e imprensa em cartões com faixa colorida. No cartão: enviar foto, juntar nomes repetidos, trocar entre pessoa e organização ou ocultar. Não entra no resumo.
 
 ## Fotos e banco de pessoas
 
@@ -89,10 +89,10 @@ Numa fila própria, o app procura cada pessoa na Wikidata; a IA escolhe o homôn
 
 ## Linhas e informações
 
-- Cada ponto tem um pai só, o ponto de onde nasceu, e o quadro desenha só esse fio. Ao caso ligam apenas os assuntos criados pela IA e as deduções.
+- Cada ponto tem um pai só, o ponto de onde nasceu, e o quadro desenha só esse fio. Ao centro ligam apenas os assuntos criados pela IA; esse fio só organiza, não afirma ligação. As deduções ficam embaixo, ligadas às suas bases.
 - **Linha** (nó grande) é um assunto, ou uma informação que você promoveu. Promover muda só o papel; dá para voltar.
 - Depois da primeira camada, a IA agrupa as informações em assuntos numa chamada (com cache). O que não se encaixa vai para "A classificar".
-- Linhas, inclusive as promovidas, aparecem sempre; só as informações abrem e fecham. **+N** abre o ramo (N conta o que está escondido) e **−** fecha. Fechado continua contando. **Desligar** um ponto tira da conclusão ele e o ramo abaixo dele.
+- Linhas, inclusive as promovidas, aparecem sempre; só as informações abrem e fecham. **+N** abre o ramo (N conta o que está escondido) e **−** fecha. Fechado continua contando. **Desligar** um ponto tira do resumo ele e o ramo abaixo dele.
 - Arrastar informação sobre linha muda o pai; linha sobre linha, ou informação sobre informação, cria uma dedução, sem mudar o pai.
 - Sugestão antiga da IA que só junta pontos do mesmo assunto fica escondida e não conta.
 - "Aprofundar", no cartão, é a única ação que faz busca nova. Os achados ficam sob o nó aprofundado, o ramo abre ao terminar, e o que já existia em outro ponto não é duplicado (o cartão avisa).
