@@ -121,8 +121,8 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
     const topo = 76, pe_ = 30, z = Math.min(1.15, (tam.w - 70) / (x1 - x0), (tam.h - topo - pe_) / (y1 - y0));
     setVista({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - (topo - pe_) / 2 / z, z });
   };
-  // Refaz o enquadramento ao abrir ou fechar um ramo e quando a janela muda.
-  const desenho = `${tam.w}x${tam.h}:${pontos.map((p) => p.id).join(',')}:${gente.map((x) => x.id).join(',')}:${principal?.id}`;
+  // Refaz o enquadramento ao abrir ou fechar um ramo, quando o peso muda tamanhos e lugares e quando a janela muda.
+  const desenho = `${tam.w}x${tam.h}:${pontos.map((p) => `${p.id}=${pesos.get(p.id)}`).join(',')}:${gente.map((x) => x.id).join(',')}:${principal?.id}`;
   useEffect(() => { if (tam.w && pontos.length) enquadrar(); }, [desenho]);
 
   const v = vista ?? { x: -60, y: 0, z: 0.8 };
