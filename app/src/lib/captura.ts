@@ -4,6 +4,7 @@ import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import type { Page } from 'playwright-core';
 import { abrirFiltro } from './filtro';
+import { pedirFixado } from './fixado';
 
 const AGENTE = 'XeroqueRomes/0.1 (pesquisa pessoal)';
 const MAX_BYTES = 5_000_000;
@@ -44,7 +45,7 @@ async function robotsPermite(url: string) {
       let endereco = `${u.origin}/robots.txt`, r: Response;
       for (let salto = 0; ; salto++) {
         if (salto > 4 || !(await enderecoPublico(endereco))) throw new Error('robots.txt inacessível');
-        r = await fetch(endereco, { headers: { 'user-agent': AGENTE }, signal: AbortSignal.timeout(15_000), redirect: 'manual' });
+        r = await pedirFixado(ipPublico, endereco, { headers: { 'user-agent': AGENTE }, signal: AbortSignal.timeout(15_000) });
         const para = r.status >= 300 && r.status < 400 && r.headers.get('location');
         if (!para) break;
         endereco = new URL(para, endereco).href;
@@ -151,8 +152,8 @@ export type Pagina = { urlFinal: string; original: Buffer; texto: string; titulo
 export async function capturar(url: string, sinal?: AbortSignal): Promise<Pagina> {
   for (let salto = 0; salto < 6; salto++) {
     await verificar(url);
-    const r = await fetch(url, {
-      redirect: 'manual', headers: { 'user-agent': AGENTE, 'accept-language': 'pt-BR,pt,en' },
+    const r = await pedirFixado(ipPublico, url, {
+      headers: { 'user-agent': AGENTE, 'accept-language': 'pt-BR,pt,en' },
       signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(sinal ? [sinal] : [])]),
     });
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location')!, url).href; continue; }
@@ -205,7 +206,7 @@ export function imagemDeCapa(html: string, base: string) {
 export async function baixarImagem(url: string) {
   for (let salto = 0; salto < 4; salto++) {
     await verificar(url);
-    const r = await fetch(url, { redirect: 'manual', headers: { 'user-agent': AGENTE }, signal: AbortSignal.timeout(30_000) });
+    const r = await pedirFixado(ipPublico, url, { headers: { 'user-agent': AGENTE }, signal: AbortSignal.timeout(30_000) });
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location')!, url).href; continue; }
     const mime = (r.headers.get('content-type') ?? '').split(';')[0];
     if (!r.ok || !/^image\/(png|jpeg|webp)$/.test(mime)) return null;
