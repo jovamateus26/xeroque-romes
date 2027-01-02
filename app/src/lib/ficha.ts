@@ -12,6 +12,11 @@ export type Ficha = Record<string, string>;
 export const vencido = (ficha: Ficha | null | undefined, agora = new Date()) =>
   /^\d{4}-\d\d-\d\d$/.test(ficha?.guardar_ate ?? '') && ficha!.guardar_ate < agora.toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
 
+/** O perfil dentro do pedido à IA: orienta o que priorizar, sem afrouxar as regras. Sem perfil, o pedido não muda. */
+export const guiaDoPerfil = (p?: { nome: string; aviso: string } | null) => (p
+  ? `\nPERFIL DE QUEM INVESTIGA: ${p.nome}.${p.aviso ? `\n${p.aviso}` : ''}\nUse o perfil só para escolher o que procurar e priorizar dentro do que foi pedido. Buscas continuam curtas, em palavras simples, sem site: nem OR. As regras acima e o formato da resposta valem sempre: nada de inventar, acusar ou afirmar o que os textos não dizem.`
+  : '');
+
 /** Nome e orientação vindos da tela; só os campos enviados. */
 export function lerPerfil(d: Record<string, unknown>): { nome?: string; aviso?: string; ativo?: boolean } | { erro: string } {
   const p: { nome?: string; aviso?: string; ativo?: boolean } = {};
