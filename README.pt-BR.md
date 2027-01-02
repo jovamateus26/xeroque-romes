@@ -79,13 +79,13 @@ cd app && npm ci && npm test && npm run typecheck
 - Os buscadores do SearXNG às vezes recusam (principalmente notícias em português).
 - O motor "google cse" do SearXNG usa a chave de um site de terceiros e pode parar de funcionar.
 
-## Pessoas
+## Pessoas e organizações
 
-Quem é citado no caso aparece no quadro, ligado aos pontos em que está. No cartão: enviar foto, juntar nomes repetidos ou ocultar o que não for pessoa. Não entra na conclusão.
+Quem é citado no caso aparece no quadro, ligado aos pontos em que está: pessoas em polaroides; empresas, órgãos públicos e imprensa em cartões com faixa colorida. No cartão: enviar foto, juntar nomes repetidos, trocar entre pessoa e organização ou ocultar. Não entra na conclusão.
 
 ## Fotos e banco de pessoas
 
-Numa fila própria, o app procura cada pessoa ou empresa na Wikidata; a IA escolhe o homônimo certo pelo contexto e a foto do Wikimedia Commons entra sozinha, marcada com **?** para você conferir. Sem foto lá, a capa de uma notícia do caso cujo título traz o nome vira **sugestão**, com crédito e link: dar crédito não autoriza republicar, então use só para a sua pesquisa. Quem está sem foto é procurado de novo uma vez por dia. As fichas ficam num banco compartilhado entre os casos. Não há reconhecimento facial. Os nomes são enviados à Wikimedia e ao provedor de IA. `WIKIMEDIA_CONTATO` no `.env` (e-mail ou site) reduz as recusas por excesso de pedidos.
+Numa fila própria, o app procura cada pessoa na Wikidata; a IA escolhe o homônimo certo pelo contexto e a foto do Wikimedia Commons entra sozinha, marcada com **?** para você conferir. Sem foto lá, a capa de uma notícia do caso cujo título traz o nome vira **sugestão**, com crédito e link: dar crédito não autoriza republicar, então use só para a sua pesquisa. Quem está sem foto é procurado de novo uma vez por dia. As fichas ficam num banco compartilhado entre os casos. Não há reconhecimento facial. Os nomes são enviados à Wikimedia e ao provedor de IA. `WIKIMEDIA_CONTATO` no `.env` (e-mail ou site) reduz as recusas por excesso de pedidos.
 
 ## Linhas e informações
 

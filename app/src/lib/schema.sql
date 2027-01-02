@@ -247,6 +247,16 @@ end $$;
 
 -- pessoas citadas pelo nome em cada ponto (quem escreveu ou falou fica em "quem")
 alter table pontos add column if not exists citados text[];
+-- organizações citadas; nulo = a IA não separou (ponto antigo ou modelo local)
+alter table pontos add column if not exists organizacoes text[];
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema=current_schema() and table_name='pessoas' and column_name='tipo') then
+    alter table pessoas add column tipo text not null default 'pessoa' check (tipo in ('pessoa','organizacao'));
+    -- o que já estava no quadro como pessoa e não é
+    update pessoas set tipo='organizacao' where apelidos[1] ~ '\y(policia|secretaria|departamento|ministerio|prefeitura|governo|casa branca|record|tv|rede|jornal|radio|societe|anthropic)\y'
+      or apelidos[1] ~ '^empresa\y';
+  end if;
+end $$;
 
 -- relatórios gerados: o arquivo fica como saiu, com o SHA-256 dele
 create table if not exists relatorios (

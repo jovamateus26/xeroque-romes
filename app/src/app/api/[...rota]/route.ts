@@ -312,6 +312,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
     if (!c && m === 'PATCH') {
       const d = await corpo(req);
+      if (d.tipo === 'pessoa' || d.tipo === 'organizacao') await q('update pessoas set tipo=$2 where id=$1', [id, d.tipo]);
       if (typeof d.oculta === 'boolean') await q('update pessoas set oculta=$2 where id=$1', [id, d.oculta]);
       if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) await q('update pessoas set pos=$2 where id=$1', [id, JSON.stringify({ x: Math.round(d.pos.x), y: Math.round(d.pos.y) })]);
       return { ok: true };
