@@ -8,7 +8,7 @@ import { montarPontos, nomeDe } from '../../componentes/pontos';
 import { Rede } from '../../componentes/rede';
 import { CamposFicha } from '../../componentes/ficha';
 import { PrazoVencido } from '../../componentes/descarte';
-import { PERFIS } from '../../../lib/ficha';
+import type { Perfil } from '../../../lib/ficha';
 import { TIPOS, dataPorExtenso, linhaDoTempo } from '../../../lib/tempo';
 
 const ETAPAS: Record<string, string> = { entender: 'entendendo o pedido', buscar: 'buscando', triar: 'escolhendo o que abrir', buscar2: 'buscando a origem', triar2: 'escolhendo o que abrir', ler: 'lendo as páginas', ler2: 'lendo as páginas', montar: 'montando os pontos', fim: 'trabalhando' };
@@ -25,6 +25,7 @@ export default function PaginaCaso() {
   const [verPessoas, setVerPessoas] = useState(true);
   const [arrumado, setArrumado] = useState(0);
   const { dados, erro, recarregar } = useDados(`casos/${id}`, 2000);
+  const { dados: perfis } = useDados<Perfil[]>('perfis', 30_000);
 
   const abrir = (nome: string) => {
     if (nome === 'Conclusão') { setPainel(null); setSel((s) => (s === 0 ? null : 0)); }
@@ -60,7 +61,7 @@ export default function PaginaCaso() {
         <details>
           <summary className="titulo-caso">{caso.titulo}</summary>
           <div className="pergunta">{caso.entendimento?.pergunta ?? caso.alegacao}</div>
-          <button className="elo" onClick={() => abrir('Ficha')}>{caso.ficha ? [PERFIS[caso.ficha.perfil]?.nome, caso.ficha.finalidade].filter(Boolean).join(' · ').slice(0, 90) || 'ficha do caso' : 'preencher a ficha do caso'}</button>
+          <button className="elo" onClick={() => abrir('Ficha')}>{caso.ficha ? [perfis?.find((p) => p.id === caso.ficha.perfil)?.nome, caso.ficha.finalidade].filter(Boolean).join(' · ').slice(0, 90) || 'ficha do caso' : 'preencher a ficha do caso'}</button>
         </details>
         {(caso.estado !== 'concluido' || andando) && <div className="estado">
           {caso.estado === 'rodando' ? <><span className="ponto-vivo" /> {agora[0]?.descricao ?? ETAPAS[caso.etapa]}</> : caso.estado !== 'concluido' && caso.estado}

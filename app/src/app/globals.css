@@ -50,6 +50,7 @@ details summary { cursor:pointer; color:var(--fraco); font-size:13px; }
 .lauda > h2:first-child { margin-top:0; font-size:23px; } .lauda.entrada { max-width:400px; margin:12vh auto 0; }
 .secao { border-top:1px solid var(--borda); } .lauda > .secao:first-of-type { margin-top:22px; } .secao > summary { padding:14px 0; font:700 17px var(--jornal),Georgia,serif; color:var(--texto); }
 form.lauda > details { border-top:1px solid var(--borda); } form.lauda > details > summary { padding:11px 0; font-size:14px; }
+.orientacao { margin:6px 0 12px; white-space:pre-line; overflow-wrap:anywhere; }
 /* casos: pastas de arquivo */
 .arquivo { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:34px 28px; margin:26px 0 40px; }
 .pasta { position:relative; display:flex; padding-top:38px; color:#2a2013; --fraco:#5d4a2c; --borda:#a98549; --texto:#2a2013; --cartao:#f3e3bf; --campo:#fffaf0; --verm:#8a1c1c; filter:drop-shadow(0 8px 10px #0006); }

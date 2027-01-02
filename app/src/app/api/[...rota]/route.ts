@@ -1,5 +1,5 @@
 import { balanco } from '../../../lib/linhas';
-import { lerFicha, vencido } from '../../../lib/ficha';
+import { lerFicha, lerPerfil, vencido } from '../../../lib/ficha';
 import { TIPOS, lerData } from '../../../lib/tempo';
 import { RELACOES, VINCULOS } from '../../../lib/relacoes';
 import { descartar } from '../../../lib/descarte';
@@ -49,6 +49,8 @@ async function guardarMaterial(casoId: number, f: FormData) {
   return n;
 }
 
+const idsPerfis = async () => (await q('select id from perfis')).map((p) => p.id as string);
+
 async function corpo(req: Request): Promise<any> {
   try { return await req.json(); } catch { throw new Erro('corpo inválido'); }
 }
@@ -94,7 +96,7 @@ const semChave = `select id,nome,tipo,url,por_minuto,(chave is not null and chav
 async function rotear(req: Request, rota: string[]): Promise<unknown> {
   const [a, b, c] = rota;
   const id = Number(b);
-  if (b !== undefined && !['pausa', 'lote'].includes(b) && !Number.isInteger(id)) throw new Erro('rota inválida', 404);
+  if (b !== undefined && a !== 'perfis' && !['pausa', 'lote'].includes(b) && !Number.isInteger(id)) throw new Erro('rota inválida', 404);
   const url = new URL(req.url);
   const m = req.method;
 
@@ -123,7 +125,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
          limitado(f.get('max_paginas'), 1, 30, 10), limitado(f.get('max_rodadas'), 0, 4, 2)]);
       try { await guardarMaterial(novo!.id, f); }
       catch (e) { await q('delete from casos where id=$1', [novo!.id]); throw e; }
-      const ficha = lerFicha(Object.fromEntries(f));
+      const ficha = lerFicha(Object.fromEntries(f), await idsPerfis());
       if (ficha) await q('update casos set ficha=$2 where id=$1', [novo!.id, JSON.stringify(ficha)]);
       if (f.get('iniciar') === 'sim') await iniciarCaso(novo!.id);
       return { id: novo!.id };
@@ -138,7 +140,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     }
     if (c === 'acao' && m === 'POST') { await acaoCaso(id, (await corpo(req)).acao); return { ok: true }; }
     if (c === 'ficha' && m === 'PUT') {
-      const ficha = lerFicha(await corpo(req));
+      const ficha = lerFicha(await corpo(req), await idsPerfis());
       const x = await um('update casos set ficha=$2, atualizado_em=now() where id=$1 returning id', [id, ficha && JSON.stringify(ficha)]);
       if (!x) throw new Erro('caso não encontrado', 404);
       await decidiu({ casoId: id, quem: 'voce', acao: 'preencher a ficha do caso', saida: ficha });
@@ -196,6 +198,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
         join fontes f on f.id=x.fonte_id where x.caso_id=$1 order by x.id`, [id]);
       const html = montarRelatorio({
         caso: { ...caso, consultas: (await q('select distinct consulta from fontes where caso_id=$1 and consulta is not null order by 1', [id])).map((x) => x.consulta) }, capturas: capturas.map((x) => ({ ...x, original: undefined, original_sha: x.original ? sha256(gunzipSync(x.original)) : null })),
+        perfil: await um('select nome,aviso from perfis where id=$1', [caso.ficha?.perfil ?? null]) as any,
         pontos: await pontosDoCaso(id), pessoas: (await pessoasDoCaso(id)).filter((p: any) => !p.oculta) as any, geradoEm: new Date(),
         apoios: await q(`select a.ponto_id, t.texto, t.repete, a.como_sabe, f.autor, f.url, f.publicado_em, t.captura_id
           from apoios a join trechos t on t.id=a.trecho_id join capturas x on x.id=t.captura_id join fontes f on f.id=x.fonte_id where t.caso_id=$1`, [id]),
@@ -456,6 +459,34 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       on conflict (papel) do update set provedor_id=$2, modelo=$3`, [d.papel, Number(d.provedor_id), String(d.modelo).trim()]);
     return { ok: true };
   }
+  if (a === 'perfis') {
+    if (!b && m === 'GET')
+      return q("select p.id,p.nome,p.aviso,p.ativo,p.excluido,(select count(*)::int from casos c where c.ficha->>'perfil'=p.id) casos from perfis p order by lower(p.nome)");
+    if (b && m === 'DELETE') {
+      // Em uso: só some da lista, para o caso e o relatório não perderem o nome.
+      const [x] = await q("update perfis set excluido=true where id=$1 and exists (select 1 from casos where ficha->>'perfil'=$1) returning id", [b]);
+      if (!x) await q('delete from perfis where id=$1', [b]);
+      return { ok: true };
+    }
+    const d = lerPerfil(await corpo(req));
+    if ('erro' in d) throw new Erro(d.erro);
+    try {
+      if (!b && m === 'POST') {
+        if (!d.nome) throw new Erro('Dê um nome ao perfil.');
+        return await um('insert into perfis (nome,aviso) values ($1,$2) returning id', [d.nome, d.aviso ?? '']);
+      }
+      if (b && m === 'PATCH') {
+        const x = await um('update perfis set nome=coalesce($2,nome), aviso=coalesce($3,aviso), ativo=coalesce($4,ativo) where id=$1 and not excluido returning id',
+          [b, d.nome ?? null, d.aviso ?? null, d.ativo ?? null]);
+        if (!x) throw new Erro('perfil não encontrado', 404);
+        return { ok: true };
+      }
+    } catch (e: any) {
+      if (e.code === '23505') throw new Erro('Já existe um perfil com esse nome.');
+      throw e;
+    }
+  }
+
   if (a === 'provedores') {
     const atual = b ? await um('select * from provedores where id=$1', [id]) : undefined;
     if (b && !atual) throw new Erro('provedor não encontrado', 404);
