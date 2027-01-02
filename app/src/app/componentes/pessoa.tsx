@@ -3,14 +3,14 @@
 import { api, fazer, hora, Link_ } from './base';
 import { nomeDe, Papel, type Ponto } from './pontos';
 import { siteDe } from '../../lib/linhas';
-import { aparece, chaveNome } from '../../lib/pessoas';
+import { aparece, chaveNome, ramoDe } from '../../lib/pessoas';
 import { VINCULOS } from '../../lib/relacoes';
 import { dataPorExtenso } from '../../lib/tempo';
 
 export type Vinculo = { id: number; de: number; para: number; tipo: string; ponto_id: number };
 
 export type Pessoa = {
-  id: number; nome: string; apelidos: string[]; oculta: boolean; pos: { x: number; y: number } | null;
+  id: number; tipo: 'pessoa' | 'organizacao'; nome: string; apelidos: string[]; oculta: boolean; pos: { x: number; y: number } | null;
   banco_id: number | null; auto: boolean; foto: string | null; ocupacao: string | null; dados: any; buscada_em: string | null; busca_erro: string | null;
   candidata_info: { pagina: string; site: string; titulo: string; acessado: string } | null;
   sugestao: { id: number; nome: string; ocupacao: string | null; foto: string | null } | null;
@@ -36,9 +36,11 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
   const ligacoes = vinculos.filter((v) => v.de === p.id || v.para === p.id)
     .map((v) => ({ v, ponto: todos.find((x) => x.id === v.ponto_id && x.estado !== 'descartado') })).filter((x) => x.ponto);
   const nome = (id: number) => (id === p.id ? p.nome : outras.find((o) => o.id === id)?.nome ?? '?');
+  const org = p.tipo === 'organizacao', ramo = ramoDe(p.nome);
   const comFonte = pontos.filter((x) => x.apoios.length);
   return (
     <Papel titulo={p.nome} fechar={fechar}><div className="ficha-pessoa">
+      {org && <p><small>{ramo.icone} {ramo.rotulo}</small></p>}
       {p.foto && <img src={urlFoto(p)} alt={`Foto de ${p.nome}`} />}
       {p.sugestao && <div className="cartao sugerida">
         <div>Já está no banco: <strong>{p.sugestao.nome}</strong>{p.sugestao.ocupacao ? `, ${p.sugestao.ocupacao}` : ''}. É a mesma?</div>
@@ -46,7 +48,7 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
         <button className="primario" onClick={() => mandar('vincular', p.sugestao!.id)}>Sim, vincular</button>
         <button onClick={() => mandar('recusar', p.sugestao!.id)}>Não é</button>
       </div>}
-      {!p.foto && p.candidata_info && <div className="cartao sugerida">
+      {!org && !p.foto && p.candidata_info && <div className="cartao sugerida">
         <div>Foto de uma notícia. <strong>É essa pessoa?</strong></div>
         <img src={`/api/pessoas/${p.id}/candidata?v=${encodeURIComponent(p.candidata_info.acessado)}`} alt={`Possível foto de ${p.nome}`} />
         <div><small>{p.candidata_info.site} · {p.candidata_info.titulo}</small></div>
@@ -77,25 +79,26 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
       {outras.length > 0 && comFonte.length > 0 ? <form onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; fazer(() => api(`pessoas/${p.id}/vinculos`, 'POST', Object.fromEntries(new FormData(f))), () => { f.reset(); recarregar(); }); }}>
         <div>{p.nome}{' '}
           <select name="tipo" aria-label="Tipo de ligação">{Object.entries(VINCULOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>{' '}
-          <select name="para" aria-label="Outra pessoa" required><option value="">quem?</option>{outras.filter((o) => !o.oculta).map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
+          <select name="para" aria-label="Outra pessoa ou organização" required><option value="">quem?</option>{outras.filter((o) => !o.oculta).map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></div>
         <select name="ponto" aria-label="Ponto que serve de fonte" required><option value="">onde está escrito?</option>{comFonte.map((x) => <option key={x.id} value={x.id}>{nomeDe(x)}</option>)}</select>
         <button>Ligar</button>
-      </form> : <small>Para ligar, é preciso outra pessoa no caso e um ponto com fonte em que esta apareça.</small>}
+      </form> : <small>Para ligar, é preciso outra pessoa ou organização no caso e um ponto com fonte em que esta apareça.</small>}
       {juntos.length > 0 && <div><small>Citados nos mesmos pontos (menção, não é ligação): {juntos.map((x) => `${x.o.nome} (${x.n})`).join(', ')}</small></div>}
       </details>
       <details name="secao"><summary>Aparece em {pontos.length} ponto(s)</summary>
       {pontos.map((x) => <button key={x.id} className="item-pista" onClick={() => escolher(x.id)}><strong>{nomeDe(x)}</strong><small>{x.texto}</small></button>)}
       </details>
-      <details name="secao"><summary>Foto e cadastro</summary>
-      {!p.foto && !p.sugestao && !p.candidata_info && <div><small>{p.busca_erro ? `A busca falhou: ${p.busca_erro}` : p.buscada_em ? `Sem foto pública. Última busca: ${hora(p.buscada_em)}; tenta de novo amanhã.` : 'Na fila para buscar.'}</small>
+      <details name="secao"><summary>{org ? 'Cadastro' : 'Foto e cadastro'}</summary>
+      {!org && !p.foto && !p.sugestao && !p.candidata_info && <div><small>{p.busca_erro ? `A busca falhou: ${p.busca_erro}` : p.buscada_em ? `Sem foto pública. Última busca: ${hora(p.buscada_em)}; tenta de novo amanhã.` : 'Na fila para buscar.'}</small>
         <button onClick={() => fazer(() => api(`pessoas/${p.id}/buscar`, 'POST'), recarregar)}>Buscar agora</button></div>}
-      <label>{p.foto ? 'Trocar a foto' : 'Enviar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => enviar(e.target.files?.[0])} /></label>
-      {outras.length > 0 && <label>É a mesma pessoa que
-        <select value="" onChange={(e) => { const em = Number(e.target.value); if (confirm('Juntar os dois nomes numa pessoa só? Não dá para separar depois.')) { fazer(() => api(`pessoas/${p.id}/juntar`, 'POST', { em }), recarregar); fechar(); } }}>
+      {!org && <label>{p.foto ? 'Trocar a foto' : 'Enviar foto'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => enviar(e.target.files?.[0])} /></label>}
+      {outras.length > 0 && <label>É o mesmo nome que
+        <select value="" onChange={(e) => { const em = Number(e.target.value); if (confirm('Juntar os dois nomes num só? Não dá para separar depois.')) { fazer(() => api(`pessoas/${p.id}/juntar`, 'POST', { em }), recarregar); fechar(); } }}>
           <option value="">escolher…</option>
           {outras.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
         </select></label>}
-      <button onClick={() => { fazer(() => api(`pessoas/${p.id}`, 'PATCH', { oculta: true }), recarregar); fechar(); }}>Ocultar (não é uma pessoa)</button>
+      <button onClick={() => fazer(() => api(`pessoas/${p.id}`, 'PATCH', { tipo: org ? 'pessoa' : 'organizacao' }), recarregar)}>{org ? 'É uma pessoa' : 'É uma organização'}</button>
+      <button onClick={() => { fazer(() => api(`pessoas/${p.id}`, 'PATCH', { oculta: true }), recarregar); fechar(); }}>Ocultar do quadro</button>
       </details>
     </div></Papel>
   );

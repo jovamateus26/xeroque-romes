@@ -7,7 +7,7 @@ import { Conclusao, estadoConclusao } from './conclusao';
 import { frase, quebrar, tipoDePapel } from '../../lib/mural';
 import { siteDe } from '../../lib/linhas';
 import { CartaoPessoa, urlFoto, type Pessoa } from './pessoa';
-import { aparece, chaveNome } from '../../lib/pessoas';
+import { aparece, chaveNome, ramoDe } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 import { confirmado } from '../../lib/checagem';
 import { TIPOS } from '../../lib/tempo';
@@ -99,8 +99,8 @@ function desenhar(pontos: Ponto[]) {
 /** Fio de alfinete a alfinete, com uma leve barriga. */
 const fio = (a: XY, b: XY) => `M${a.x} ${a.y} Q${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + Math.min(26, Math.hypot(b.x - a.x, b.y - a.y) / 14)} ${b.x} ${b.y}`;
 
-export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }: {
-  id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean; verPessoas: boolean;
+export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, verOrgs }: {
+  id: string; dados: any; recarregar: () => void; sel: number | null; setSel: (n: number | null) => void; verDesc: boolean; verPessoas: boolean; verOrgs: boolean;
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   const [tam, setTam] = useState({ w: 0, h: 0 });
@@ -117,10 +117,10 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }
   const pos = desenhar(pontos);
   if (arrasto && arrasto.id > 0) pos.set(arrasto.id, arrasto.para);
 
-  // Pessoas ficam numa coluna à esquerda, na altura dos pontos em que aparecem. Fios só delas.
+  // Pessoas ficam à esquerda, na altura dos pontos em que aparecem; organizações, em colunas próprias depois delas.
   const principal = chaveNome(dados.caso.entendimento?.quem?.[0] ?? '');
   const porIdTodos = new Map(todos.map((p) => [p.id, p]));
-  const gente = (verPessoas ? (dados.pessoas as Pessoa[]).filter((x) => !x.oculta) : []).map((x) => {
+  const gente = (dados.pessoas as Pessoa[]).filter((x) => !x.oculta && (x.tipo === 'organizacao' ? verOrgs : verPessoas)).map((x) => {
     const dela = todos.filter((p) => p.tipo !== 'deducao' && p.estado !== 'descartado' && aparece(x.apelidos, p));
     // Ponto escondido liga pelo ancestral visível mais próximo.
     const visiveis = new Set<number>();
@@ -129,25 +129,29 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }
       for (let i = 0; a && !porId.has(a.id) && i < 20; i++) a = a.sob === null ? undefined : porIdTodos.get(a.sob);
       if (a && porId.has(a.id)) visiveis.add(a.id);
     }
-    const grande = x.apelidos.includes(principal), w = grande ? 180 : 130;
-    const linhasNome = quebrar(x.nome, Math.floor(w / 8), 2);
-    return { ...x, dela, visiveis: [...visiveis], principal: grande, w, linhasNome, h: w + 14 + linhasNome.length * 18 };
+    const org = x.tipo === 'organizacao', grande = !org && x.apelidos.includes(principal), w = org ? 200 : grande ? 180 : 130;
+    const linhasNome = quebrar(x.nome, org ? 17 : Math.floor(w / 8), org ? 3 : 2);
+    return { ...x, dela, visiveis: [...visiveis], principal: grande, w, linhasNome, h: org ? 48 + linhasNome.length * 20 : w + 14 + linhasNome.length * 18 };
   }).filter((x) => x.principal || x.dela.length);
   const esquerda = Math.min(0, ...[...pos.values()].map((p) => p.x)) - COLUNA;
   const altura = (x: (typeof gente)[number]) => (x.visiveis.length ? x.visiveis.reduce((s, i) => s + pos.get(i)!.y, 0) / x.visiveis.length : 0);
   const lugar = new Map<number, XY>();
   // Muita gente vira várias colunas, para a fila de fotos não encolher o quadro.
   const ys = [...pos.values()].map((p) => p.y), topoY = Math.min(...ys) - 60, baseY = Math.max(Math.max(...ys) + 60, topoY + 640);
-  const soltas = gente.filter((x) => !x.pos).sort((a, b) => altura(a) - altura(b));
+  let usadas = 0;
+  for (const tipo of ['pessoa', 'organizacao']) {
+  const soltas = gente.filter((x) => !x.pos && x.tipo === tipo).sort((a, b) => altura(a) - altura(b));
   const colunas = Math.ceil(soltas.reduce((s, x) => s + x.h + 30, 0) / (baseY - topoY));
   for (let c = 0; c < colunas; c++) {
     const fila = soltas.filter((_, i) => i % colunas === c);
     let chao = topoY, falta = fila.reduce((s, x) => s + x.h + 30, 0);
     for (const x of fila) {
       const y = Math.max(chao, Math.min(altura(x) - x.h / 2, baseY - falta)) + x.h / 2;
-      lugar.set(x.id, { x: esquerda - c * 200, y });
+      lugar.set(x.id, { x: esquerda - (usadas + c) * 230, y });
       chao = y + x.h / 2 + 30; falta -= x.h + 30;
     }
+  }
+  usadas += colunas;
   }
   for (const x of gente) if (x.pos) lugar.set(x.id, x.pos);
   if (arrasto && arrasto.id < 0) lugar.set(-arrasto.id, arrasto.para);
@@ -266,7 +270,10 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }
     return k < 0 ? '#f3efe2' : CORES[k % CORES.length];
   };
   const alfinete = (i: number) => pino(pos.get(i)!, papel(porId.get(i), resumo).h);
-  const alfinetePessoa = (x: (typeof gente)[number]) => pino(lugar.get(x.id)!, x.h);
+  const alfinetePessoa = (x: (typeof gente)[number]) => {
+    const c = lugar.get(x.id)!;
+    return x.tipo === 'organizacao' ? { x: c.x + x.w / 2 - 14, y: c.y - x.h / 2 + 8 } : pino(c, x.h); // no canto, para não cobrir a faixa
+  };
 
   return (
     <div ref={caixa} className="tabuleiro"
@@ -316,6 +323,20 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }
         })}
         {gente.map((x) => {
           const a = lugar.get(x.id)!, foto = x.w - 16;
+          if (x.tipo === 'organizacao') {
+            const ramo = ramoDe(x.nome), x0 = -x.w / 2, y0 = -x.h / 2;
+            return (
+              <g key={`p${x.id}`} transform={`translate(${a.x} ${a.y})`} className={`pessoa org ${ramo.classe}${pessoaSel === x.id ? ' aceso' : ''}`} onPointerDown={(e) => apertar(e, 'pessoa', x.id)}>
+                <title>{x.nome}</title>
+                <rect x={x0} y={y0} width={x.w} height={x.h} rx={5} className="folha" />
+                <rect x={x0} y={y0} width={x.w} height={x.h} rx={5} fill="url(#fibra)" />
+                <path d={`M${x0} ${y0 + 5} q0 -5 5 -5 H${x.w / 2 - 5} q5 0 5 5 V${y0 + 26} H${x0} Z`} className="faixa" />
+                <text x={x0 + 10} y={y0 + 19} className="ramo">{ramo.icone}</text>
+                <text x={x0 + 32} y={y0 + 18} className="ramo">{ramo.rotulo}</text>
+                <text y={y0 + 50} textAnchor="middle" className="razao">{x.linhasNome.map((n, i) => <tspan key={i} x={0} dy={i ? 20 : 0}>{n}</tspan>)}</text>
+              </g>
+            );
+          }
           return (
             <g key={`p${x.id}`} transform={`translate(${a.x} ${a.y})`} className={`pessoa${pessoaSel === x.id ? ' aceso' : ''}`} onPointerDown={(e) => apertar(e, 'pessoa', x.id)}>
               <g transform={`rotate(${giro(x.id + 3)} 0 ${10 - x.h / 2})`}>
@@ -346,7 +367,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }
             </g>
           );
         })()}
-        {gente.flatMap((x) => x.visiveis.map((i) => <path key={`p${x.id}-${i}`} d={fio(alfinetePessoa(x), alfinete(i))} className={`fio-pessoa${pessoaSel === x.id ? ' aceso' : ''}`} />))}
+        {gente.flatMap((x) => x.visiveis.map((i) => <path key={`p${x.id}-${i}`} d={fio(alfinetePessoa(x), alfinete(i))} className={`fio-pessoa${x.tipo === 'organizacao' ? ' org' : ''}${pessoaSel === x.id ? ' aceso' : ''}`} />))}
         {linhas.map((l) => {
           const d = fio(alfinete(l.de), alfinete(l.para));
           return (
@@ -379,7 +400,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas }
           </g>;
         })}
         {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
-        {[...pontos.map((p) => ({ k: `${p.id}`, c: alfinete(p.id), cor: cor(p.id) })), ...gente.map((x) => ({ k: `p${x.id}`, c: alfinetePessoa(x), cor: CORES[0] })),
+        {[...pontos.map((p) => ({ k: `${p.id}`, c: alfinete(p.id), cor: cor(p.id) })), ...gente.map((x) => ({ k: `p${x.id}`, c: alfinetePessoa(x), cor: CORES[x.tipo === 'organizacao' ? 1 : 0] })),
           ...(pontos.length ? [{ k: 'c', c: alfinete(CONCLUSAO), cor: CORES[3] }] : [])].map((x) => (
           <g key={x.k} className="alfinete" transform={`translate(${x.c.x} ${x.c.y})`}><ellipse cx={6} cy={9} rx={9} ry={6} className="sombra" /><circle r={9} fill={x.cor} /><circle r={9} fill="url(#brilho)" /></g>))}
       </svg>

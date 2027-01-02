@@ -23,6 +23,7 @@ export default function PaginaCaso() {
   const [sel, setSel] = useState<number | null>(null);
   const [verDesc, setVerDesc] = useState(false);
   const [verPessoas, setVerPessoas] = useState(true);
+  const [verOrgs, setVerOrgs] = useState(true);
   const [arrumado, setArrumado] = useState(0);
   const { dados, erro, recarregar } = useDados(`casos/${id}`, 2000);
   const { dados: perfis } = useDados<Perfil[]>('perfis', 30_000);
@@ -56,7 +57,7 @@ export default function PaginaCaso() {
 
   return (
     <div className="quadro">
-      <Rede key={`${id}-${arrumado}`} id={id} dados={dados} recarregar={recarregar} sel={sel} setSel={setSel} verDesc={verDesc} verPessoas={verPessoas} />
+      <Rede key={`${id}-${arrumado}`} id={id} dados={dados} recarregar={recarregar} sel={sel} setSel={setSel} verDesc={verDesc} verPessoas={verPessoas} verOrgs={verOrgs} />
       <div className="topo-caso">
         <details>
           <summary className="titulo-caso">{caso.titulo}</summary>
@@ -76,8 +77,9 @@ export default function PaginaCaso() {
       <Menu id="menu-caso">
         {PRINCIPAIS.map(item)}
         <details><summary>Quadro</summary>
-          {dados.pessoas.length > 0 && <button onClick={() => setVerPessoas(!verPessoas)}>{verPessoas ? 'Esconder' : 'Mostrar'} pessoas</button>}
-          {ocultas.length > 0 && <button onClick={() => fazer(() => Promise.all(ocultas.map((p: any) => api(`pessoas/${p.id}`, 'PATCH', { oculta: false }))), recarregar)}>Restaurar pessoas ocultas ({ocultas.length})</button>}
+          {dados.pessoas.some((p: any) => p.tipo === 'pessoa') && <button onClick={() => setVerPessoas(!verPessoas)}>{verPessoas ? 'Esconder' : 'Mostrar'} pessoas</button>}
+          {dados.pessoas.some((p: any) => p.tipo === 'organizacao') && <button onClick={() => setVerOrgs(!verOrgs)}>{verOrgs ? 'Esconder' : 'Mostrar'} organizações</button>}
+          {ocultas.length > 0 && <button onClick={() => fazer(() => Promise.all(ocultas.map((p: any) => api(`pessoas/${p.id}`, 'PATCH', { oculta: false }))), recarregar)}>Restaurar ocultos ({ocultas.length})</button>}
           <button onClick={() => setVerDesc(!verDesc)}>{verDesc ? 'Esconder' : 'Mostrar'} descartados</button>
           <button onClick={arrumar}>Arrumar posições</button>
           <button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar “A classificar” <small>1 chamada à IA</small></button>
@@ -141,7 +143,7 @@ function Ajuda() {
   return (
       <ul>
         <li>Tudo fica no botão <b>☰</b>. As letras ao lado de cada item são atalhos de teclado. <b>Esc</b> fecha o que estiver aberto.</li>
-        <li><b>Post-it</b> é resumo da IA (azul: assunto). <b>Recorte de jornal</b> é notícia ou página; <b>pasta</b> é documento. Polaroide é pessoa ou empresa.</li>
+        <li><b>Post-it</b> é resumo da IA (azul: assunto). <b>Recorte de jornal</b> é notícia ou página; <b>pasta</b> é documento. <b>Polaroide</b> é pessoa; <b>cartão com faixa colorida</b> é organização (📺 imprensa, 🏛️ órgão público, 🏢 outras).</li>
         <li>Cada ponto tem um fio só, para de onde nasceu. <b>+N</b> abre o ramo; <b>−</b> fecha. Fechado continua contando.</li>
         <li><b>Desligar</b> um ponto tira da conclusão ele e tudo o que nasceu dele.</li>
         <li>Arraste uma <b>informação sobre uma linha</b> para mudá-la de linha.</li>
