@@ -323,7 +323,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 - [ ] Matriz de hipóteses (opcional)
 - [x] Senha de acesso e chaves de API cifradas
 - [x] Descarte pelo prazo de guarda
-- [x] Revisão da tela (02/01/2027): menu recolhido, cartões com seções fechadas, quadro com aparência de cortiça e papel
+- [x] Revisão da tela (02/01/2027): menu recolhido, cartões com seções fechadas, quadro com aparência de cortiça e papel; casos como pastas de arquivo e demais telas como folhas de papel
 - [ ] Antes de uso profissional: disco criptografado, modo local
 
 ## 13. Situação das pendências

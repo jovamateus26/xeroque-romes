@@ -9,15 +9,16 @@ export default function Config() {
   const { dados, erro, recarregar } = useDados('config', 15000);
   if (!dados) return <p className={erro ? 'erro' : 'vazio'}>{erro || 'Carregando…'}</p>;
   return (
-    <>
+    <div className="lauda">
       <h1>Configurações</h1>
       <h2>Modelo por tarefa</h2>
-      <p><small>Os modelos locais que cabem neste computador são fracos para escolher fontes e montar linhas: <b>granite4:350m</b> não serve, <b>qwen3.5:0.8b</b> erra muito e <b>qwen3.5:2b</b> funciona, mas é lento e lê pouco por vez. O Gemini gratuito dá resultado bem melhor (cerca de 6 a 8 chamadas por investigação): salve a sua chave abaixo.</small></p>
+      <details className="dica"><summary>Qual modelo escolher?</summary><small>Os modelos locais que cabem neste computador são fracos para escolher fontes e montar linhas: <b>granite4:350m</b> não serve, <b>qwen3.5:0.8b</b> erra muito e <b>qwen3.5:2b</b> funciona, mas é lento e lê pouco por vez. O Gemini gratuito dá resultado bem melhor (cerca de 6 a 8 chamadas por investigação): salve a sua chave abaixo.</small></details>
       {PAPEIS.map(([papel, nome]) =>
         <Papel key={papel} papel={papel} nome={nome} atual={dados.modelos.find((m: any) => m.papel === papel)} provedores={dados.provedores} recarregar={recarregar} />)}
-      <h2>Provedores</h2>
-      <Provedores lista={dados.provedores} recarregar={recarregar} />
-      <h2>Senha de acesso</h2>
+      <details className="secao"><summary>Provedores e chaves de API</summary>
+        <Provedores lista={dados.provedores} recarregar={recarregar} />
+      </details>
+      <details className="secao"><summary>Senha de acesso</summary>
       <form className="cartao" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget; fazer(() => api('sessao/trocar', 'POST', Object.fromEntries(new FormData(f))), () => { f.reset(); alert('Senha trocada. As outras sessões foram encerradas.'); }); }}>
         <div className="grade">
           <label>Senha atual<input name="atual" type="password" required autoComplete="current-password" /></label>
@@ -25,7 +26,8 @@ export default function Config() {
         </div>
         <button>Trocar senha</button>
       </form>
-    </>
+      </details>
+    </div>
   );
 }
 
