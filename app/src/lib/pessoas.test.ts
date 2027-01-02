@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aparece, chaveNome, nomesNovos, nomesDePessoa, organizacao, organizacoesDe, ramoDe } from './pessoas';
+import { aparece, chaveNome, escolherCentro, nomesNovos, nomesDePessoa, organizacao, organizacoesDe, ramoDe } from './pessoas';
 
 test('não repete nomes por acento, caixa ou apelido já juntado', () => {
   const novos = nomesNovos(['José Silva', 'jose  silva', 'Zé', null, ' ', 'Ana'], [{ apelidos: [chaveNome('Zé')] }]);
@@ -30,4 +30,15 @@ test('organização sai da autoria com a sigla, sem levar gente nem papel genér
   for (const n of ['Delegado João Modelo (Polícia Civil)', 'Família de Ana', 'Defesa de José', 'Ana Lima', 'Da Redação']) assert.deepEqual(organizacoesDe(n), [], n);
   assert.equal(organizacao('exemplo.com.br'), null);
   assert.deepEqual(['TV Exemplo', 'Polícia Civil', 'Construtora Modelo'].map((n) => ramoDe(n).classe), ['imprensa', 'publico', 'outra']);
+});
+
+test('centro: escolha sua, depois o pedido, os termos, o mais citado e, por fim, o tema', () => {
+  const g = [{ id: 1, apelidos: ['bia modelo'], n: 9 }, { id: 2, apelidos: ['ana lima'], n: 2 }, { id: 3, apelidos: ['caio unico'], n: 1 }];
+  const termos = [{ termos: ['menina', 'Ana Lima'] }];
+  assert.equal(escolherCentro(g, { quem: ['Ana Lima'] }, 3)?.id, 3);
+  assert.equal(escolherCentro(g, { quem: ['Ana Lima'], elementos: [{ termos: ['Bia Modelo'] }] }, null)?.id, 2);
+  assert.equal(escolherCentro(g, { quem: ['Adolescente'], elementos: termos }, null)?.id, 2);
+  assert.equal(escolherCentro(g, { quem: ['Caio Único'] }, null)?.id, 1);
+  assert.equal(escolherCentro(g, null, 99)?.id, 1);
+  assert.equal(escolherCentro([g[2]], { quem: ['Caio Único'] }, null), undefined);
 });

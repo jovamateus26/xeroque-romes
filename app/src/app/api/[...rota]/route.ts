@@ -162,7 +162,17 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     if (c === 'conclusao' && m === 'POST') { await pedirConclusao(id); return { ok: true }; }
     if (c === 'ligar' && m === 'POST') { const d = await corpo(req); const no = await ligarPontos(id, Number(d.de), Number(d.para)); await reenfileirar(id); return { id: no }; }
     if (c === 'soltar' && m === 'POST') { const d = await corpo(req); await soltarPontos(id, Number(d.de), Number(d.para)); await reenfileirar(id); return { ok: true }; }
-    if (c === 'arrumar' && m === 'POST') { await q('update pontos set pos=null where caso_id=$1', [id]); return { ok: true }; }
+    if (c === 'arrumar' && m === 'POST') {
+      await q('update pontos set pos=null where caso_id=$1', [id]);
+      await q('update pessoas set pos=null where caso_id=$1', [id]);
+      return { ok: true };
+    }
+    if (c === 'centro' && m === 'PUT') {
+      const { pessoa } = await corpo(req); // nulo: volta à escolha automática
+      if (pessoa !== null && !(Number.isInteger(pessoa) && await um('select 1 from pessoas where id=$1 and caso_id=$2', [pessoa, id]))) throw new Erro('escolha alguém deste caso');
+      await q('update casos set principal=$2 where id=$1', [id, pessoa]);
+      return { ok: true };
+    }
     if (c === 'posicoes' && m === 'POST') {
       const lista = ((await corpo(req)).lista ?? []).filter((p: any) => Number.isInteger(p?.id) && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 500);
       for (const p of lista) await q('update pontos set pos=$3 where id=$1 and caso_id=$2 and pos is null', [p.id, id, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })]);
@@ -307,6 +317,7 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       await q(`insert into vinculos (de,para,tipo,ponto_id)
         select case when de=$1 then $2 else de end, case when para=$1 then $2 else para end, tipo, ponto_id from vinculos
         where (de=$1 and para<>$2) or (para=$1 and de<>$2) on conflict do nothing`, [id, alvo]);
+      await q('update casos set principal=$2 where principal=$1', [id, alvo]);
       await q('delete from pessoas where id=$1', [id]);
       return { ok: true };
     }

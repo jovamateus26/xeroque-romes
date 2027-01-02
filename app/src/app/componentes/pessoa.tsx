@@ -21,7 +21,8 @@ export const urlFoto = (p: { banco_id: number | null; foto: string | null }) => 
 const Fontes = ({ apoios }: { apoios: any[] }) => <>{[...new Map(apoios.map((a) => [a.url, a])).values()].map((a) =>
   /^https?:/.test(a.url) ? <a key={a.url} href={a.url} target="_blank" rel="noreferrer noopener">{siteDe(a.url)}{a.publicado_em ? ` (${String(a.publicado_em).slice(0, 10)})` : ''} </a> : <span key={a.url}>material seu </span>)}</>;
 
-export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, escolher, fechar }: {
+export function CartaoPessoa({ p, outras, pontos, vinculos, todos, noCentro, fixado, centralizar, recarregar, escolher, fechar }: {
+  noCentro: boolean; fixado: boolean; centralizar: (pessoa: number | null) => void;
   p: Pessoa; outras: Pessoa[]; vinculos: Vinculo[]; todos: Ponto[]; pontos: Ponto[]; recarregar: () => void; escolher: (id: number) => void; fechar: () => void;
 }) {
   const enviar = (a?: File) => {
@@ -41,6 +42,8 @@ export function CartaoPessoa({ p, outras, pontos, vinculos, todos, recarregar, e
   return (
     <Papel titulo={p.nome} fechar={fechar}><div className="ficha-pessoa">
       {org && <p><small>{ramo.icone} {ramo.rotulo}</small></p>}
+      {fixado ? <p><small>No centro por escolha sua. <button className="elo" onClick={() => centralizar(null)}>voltar à escolha automática</button></small></p>
+        : <p>{noCentro ? <small>No centro por escolha automática. <button className="elo" onClick={() => centralizar(p.id)}>fixar</button></small> : <button onClick={() => centralizar(p.id)}>Colocar no centro</button>}</p>}
       {p.foto && <img src={urlFoto(p)} alt={`Foto de ${p.nome}`} />}
       {p.sugestao && <div className="cartao sugerida">
         <div>Já está no banco: <strong>{p.sugestao.nome}</strong>{p.sugestao.ocupacao ? `, ${p.sugestao.ocupacao}` : ''}. É a mesma?</div>

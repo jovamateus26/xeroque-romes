@@ -6,6 +6,7 @@ import { api, useDados, fazer, Selo, hora, Link_, Menu, TabelaTarefas, type Tare
 import { Origem, NaoAbertas } from '../../componentes/linhas';
 import { montarPontos, nomeDe } from '../../componentes/pontos';
 import { Rede } from '../../componentes/rede';
+import { Resumo } from '../../componentes/conclusao';
 import { CamposFicha } from '../../componentes/ficha';
 import { PrazoVencido } from '../../componentes/descarte';
 import type { Perfil } from '../../../lib/ficha';
@@ -13,7 +14,7 @@ import { TIPOS, dataPorExtenso, linhaDoTempo } from '../../../lib/tempo';
 
 const ETAPAS: Record<string, string> = { entender: 'entendendo o pedido', buscar: 'buscando', triar: 'escolhendo o que abrir', buscar2: 'buscando a origem', triar2: 'escolhendo o que abrir', ler: 'lendo as páginas', ler2: 'lendo as páginas', montar: 'montando os pontos', fim: 'trabalhando' };
 /** Tecla, como ela aparece no menu e o painel que abre. */
-const PRINCIPAIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Conclusão'], ['l', 'L', 'Linha do tempo'], ['m', 'M', 'Material'], ['r', 'R', 'Relatório']];
+const PRINCIPAIS: [string, string, string][] = [[' ', 'Espaço', 'Pistas'], ['c', 'C', 'Resumo'], ['l', 'L', 'Linha do tempo'], ['m', 'M', 'Material'], ['r', 'R', 'Relatório']];
 const BASTIDORES: [string, string, string][] = [['f', 'F', 'Ficha'], ['e', 'E', 'Entendimento'], ['t', 'T', 'Tarefas'], ['d', 'D', 'Decisões'], ['F1', 'F1', 'Ajuda']];
 
 export default function PaginaCaso() {
@@ -24,12 +25,13 @@ export default function PaginaCaso() {
   const [verDesc, setVerDesc] = useState(false);
   const [verPessoas, setVerPessoas] = useState(true);
   const [verOrgs, setVerOrgs] = useState(true);
+  const [resumo, setResumo] = useState(() => typeof window === 'undefined' || localStorage.getItem('resumo') !== 'fechado');
   const [arrumado, setArrumado] = useState(0);
   const { dados, erro, recarregar } = useDados(`casos/${id}`, 2000);
   const { dados: perfis } = useDados<Perfil[]>('perfis', 30_000);
 
   const abrir = (nome: string) => {
-    if (nome === 'Conclusão') { setPainel(null); setSel((s) => (s === 0 ? null : 0)); }
+    if (nome === 'Resumo') { setPainel(null); localStorage.setItem('resumo', resumo ? 'fechado' : 'aberto'); setResumo(!resumo); }
     else setPainel((p) => (p === nome ? null : nome));
   };
   useEffect(() => {
@@ -51,13 +53,16 @@ export default function PaginaCaso() {
   const antigo = !caso.entendimento?.elementos && caso.estado === 'concluido';
   const item = ([, tecla, nome]: [string, string, string]) => <button key={nome} onClick={() => abrir(nome)}>{nome}<kbd>{tecla}</kbd></button>;
   const ocultas = dados.pessoas.filter((p: any) => p.oculta);
-  const arrumar = () => confirm('Refazer a posição de todos os pontos? O que você arrastou volta ao lugar automático.')
+  const arrumar = () => confirm('Refazer a posição de todos os pontos e pessoas? O que você arrastou volta ao lugar automático.')
     && fazer(() => api(`casos/${id}/arrumar`, 'POST'), async () => { await recarregar(); setArrumado((n) => n + 1); }); // remonta o quadro, sem as posições locais
   const andando = caso.livre?.ligado || dados.ramos.some((r: any) => r.etapa !== 'fim');
 
   return (
-    <div className="quadro">
+    <div className={`quadro${resumo && dados.pontos.length ? ' com-resumo' : ''}`}>
       <Rede key={`${id}-${arrumado}`} id={id} dados={dados} recarregar={recarregar} sel={sel} setSel={setSel} verDesc={verDesc} verPessoas={verPessoas} verOrgs={verOrgs} />
+      {dados.pontos.length > 0 && (resumo
+        ? <Resumo id={id} dados={dados} recarregar={recarregar} escolher={setSel} fechar={() => abrir('Resumo')} />
+        : <button className="abre-resumo" onClick={() => abrir('Resumo')}>Resumo</button>)}
       <div className="topo-caso">
         <details>
           <summary className="titulo-caso">{caso.titulo}</summary>
@@ -142,17 +147,20 @@ export default function PaginaCaso() {
 function Ajuda() {
   return (
       <ul>
+        <li>No <b>centro</b> fica a pessoa, organização ou tema principal; os assuntos saem dela para os dois lados. Para trocar, abra o cartão de alguém e use <b>Colocar no centro</b>. O fio claro do centro só organiza: não diz que há ligação.</li>
+        <li>Cada pessoa ou organização tem <b>um fio só</b>, para o assunto em que mais aparece. Clique nela para acender todos os pontos em que está.</li>
+        <li>O <b>resumo</b> fica ao lado do quadro; a tecla <b>C</b> abre e fecha.</li>
         <li>Tudo fica no botão <b>☰</b>. As letras ao lado de cada item são atalhos de teclado. <b>Esc</b> fecha o que estiver aberto.</li>
         <li><b>Post-it</b> é resumo da IA (azul: assunto). <b>Recorte de jornal</b> é notícia ou página; <b>pasta</b> é documento. <b>Polaroide</b> é pessoa; <b>cartão com faixa colorida</b> é organização (📺 imprensa, 🏛️ órgão público, 🏢 outras).</li>
         <li>Cada ponto tem um fio só, para de onde nasceu. <b>+N</b> abre o ramo; <b>−</b> fecha. Fechado continua contando.</li>
-        <li><b>Desligar</b> um ponto tira da conclusão ele e tudo o que nasceu dele.</li>
+        <li><b>Desligar</b> um ponto tira do resumo ele e tudo o que nasceu dele.</li>
         <li>Arraste uma <b>informação sobre uma linha</b> para mudá-la de linha.</li>
         <li>Arraste <b>linha sobre linha</b>, ou informação sobre informação, para criar uma dedução (uma chamada à IA).</li>
         <li>Arraste para um lugar vazio para só mudar de posição. Arraste o fundo para andar; a roda aproxima.</li>
         <li>Clique num fio de dedução para desfazer a ligação. Clique num ponto para ver o cartão.</li>
         <li>No cartão: criar linha de investigação, aprofundar (só ali há busca nova), desligar.</li>
         <li><b>Fio contínuo</b>: confirmado (nota A1, A2, B1 ou B2). <b>Tracejado</b>: não confirmado. Dê as notas no cartão do ponto. O fio de um assunto ou dedução só fica contínuo se tudo o que o sustenta for confirmado.</li>
-        <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Folha parda: conclusão. Papel escurecido: desligado. A cor do fio indica o assunto.</li>
+        <li>Ficha branca: dedução sua. Lilás: dedução sugerida. Papel escurecido: desligado. A cor do fio indica o assunto.</li>
       </ul>
   );
 }

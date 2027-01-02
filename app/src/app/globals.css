@@ -100,9 +100,9 @@ form.lauda > details { border-top:1px solid var(--borda); } form.lauda > details
 .tabuleiro .no .topo { font-size:11px; text-transform:uppercase; fill:#5a544a; } .no .regua { stroke:#5a544a; stroke-width:1; }
 .no .tipo { filter:grayscale(1); opacity:.7; }
 .no.confirmado .folha { stroke:#2e7d4f; stroke-width:2; }
-.no.conclusao .folha { fill:#d9c49a; } .tabuleiro .no .carimbo { font:25px var(--maquina),"Courier New",monospace; letter-spacing:2px; fill:#8a1c1c; opacity:.85; }
-.tabuleiro .no.conclusao .resumo { font:15.5px var(--maquina),"Courier New",monospace; }
+.no.tema { cursor:grab; } .no.tema .folha { fill:#d9c49a; } .tabuleiro .no .carimbo { font:25px var(--maquina),"Courier New",monospace; letter-spacing:2px; fill:#8a1c1c; opacity:.85; }
 /* desligado é papel na sombra, não papel transparente */
+.no.citado .folha { stroke:#a3202a; stroke-width:4; }
 .no.desligado .corpo-no { filter:brightness(.68) saturate(.55); } .no.descartado { opacity:.35; }
 .no.pensando .corpo-no { animation:pulsa 1s infinite; }
 @keyframes surge { from { opacity:0; transform:scale(.9); } }
@@ -147,6 +147,16 @@ form.lauda > details { border-top:1px solid var(--borda); } form.lauda > details
 .papel input { width:auto; flex:1; min-width:0; } .papel select { max-width:100%; }
 .papel .acoes { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; } .papel .base { display:flex; gap:8px; justify-content:space-between; } .papel label.base { justify-content:flex-start; align-items:center; margin:2px 0; } .papel label.base input { flex:none; margin:0; }
 @media (prefers-reduced-motion:reduce) { .no .corpo-no, .papel { animation:none !important; } }
+
+/* resumo do caso: folha presa ao lado do quadro */
+.resumo-caso { position:absolute; right:0; top:0; bottom:0; width:360px; box-shadow:-8px 0 24px #0008; z-index:1; }
+.resumo-caso .papel { height:100%; display:flex; flex-direction:column; box-shadow:none; } .resumo-caso .papel-corpo { flex:1; max-height:none; min-height:0; } .resumo-caso h3 { margin:0 0 8px; }
+.com-resumo .tabuleiro { right:360px; } .quadro.com-resumo > .abre-menu { right:386px; } .com-resumo .menu { right:386px; } .com-resumo .topo-caso { max-width:min(420px,calc(100vw - 470px)); }
+.abre-resumo { position:absolute; right:78px; bottom:26px; height:42px; margin:0; background:#17120dd9; border-color:#0000; color:#f3ece0; }
+@media (max-width:900px) { /* tela estreita: a folha vai para baixo */
+  .resumo-caso { width:auto; left:0; top:auto; height:42dvh; } .com-resumo .tabuleiro { right:0; bottom:42dvh; }
+  .quadro.com-resumo > .abre-menu, .com-resumo .menu { right:26px; } .com-resumo .topo-caso { max-width:min(420px,calc(100vw - 110px)); }
+}
 
 /* polaroides */
 .tabuleiro .pessoa { cursor:pointer; } .pessoa .folha { fill:#f4f1e8; } .pessoa.aceso .folha { stroke:#a3202a; stroke-width:3; }

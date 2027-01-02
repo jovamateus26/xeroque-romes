@@ -3,11 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, fazer } from './base';
 import { CartaoPonto, montarPontos, nomeDe, type Ponto } from './pontos';
-import { Conclusao, estadoConclusao } from './conclusao';
 import { frase, quebrar, tipoDePapel } from '../../lib/mural';
 import { siteDe } from '../../lib/linhas';
 import { CartaoPessoa, urlFoto, type Pessoa } from './pessoa';
-import { aparece, chaveNome, ramoDe } from '../../lib/pessoas';
+import { aparece, escolherCentro, ramoDe } from '../../lib/pessoas';
 import { A_CLASSIFICAR, usados } from '../../lib/linhas';
 import { confirmado } from '../../lib/checagem';
 import { TIPOS } from '../../lib/tempo';
@@ -15,17 +14,14 @@ import { RELACOES, VINCULOS } from '../../lib/relacoes';
 import fibra from '../texturas/papel.webp';
 
 type XY = { x: number; y: number };
-const CONCLUSAO = 0;
+/** O centro do quadro: a pessoa ou organização principal, ou o tema. */
+const CENTRO = 0;
 
-const COLUNA = 340;
+const COLUNA = 340, PRIMEIRA = 380;
 const CORES = ['#a3202a', '#27507a', '#2f6b47', '#a8690f', '#5a3f7d', '#1d6468'];
 
-/** Tamanho e conteúdo do papel de um ponto; sem ponto, é o post-it da conclusão. */
-function papel(p?: Ponto, resumo = '') {
-  if (!p) {
-    const corpo = quebrar(resumo, 30, 5);
-    return { w: 290, h: 84 + corpo.length * 20, tipo: 'postit' as const, partes: [] as string[], corpo, topo: '' };
-  }
+/** Tamanho e conteúdo do papel de um ponto. */
+function papel(p: Ponto) {
   const tipo = tipoDePapel(p);
   const w = p.tipo === 'deducao' || p.tipo === 'linha' ? 250 : 220;
   const partes = quebrar(nomeDe(p), tipo === 'recorte' ? 21 : 23, 3);
@@ -44,40 +40,49 @@ const pino = (c: XY, h: number): XY => ({ x: c.x, y: c.y - h / 2 + 10 });
 const rasgado = (w: number, h: number) => `M${-w / 2} ${-h / 2} H${w / 2} V${h / 2 - 4}`
   + Array.from({ length: 12 }, (_, i) => ` L${w / 2 - ((i + 1) * w) / 12} ${h / 2 - (i % 2 ? 6 : 0)}`).join('') + ' Z';
 
-/** Níveis em colunas, da conclusão (direita) para a esquerda. O que você arrastou fica onde deixou. */
-function desenhar(pontos: Ponto[]) {
-  const pos = new Map<number, XY>();
+type Gente = { id: number; tipo: string; w: number; h: number; pos: XY | null; em: number };
+/** Quem fica preso a `em`, em fileiras debaixo dele: o lugar é contado do meio da borda de baixo. */
+function fileiras(gente: Gente[], em: number) {
+  const cabe = em === CENTRO ? 300 : 420, lugares = new Map<number, XY>();
+  let h = 0;
+  for (const tipo of ['pessoa', 'organizacao']) {
+    const l = gente.filter((x) => x.em === em && !x.pos && x.tipo === tipo);
+    const n = Math.floor((cabe + 14) / ((l[0]?.w ?? cabe) + 14));
+    for (let i = 0; i < l.length; i += n) {
+      const f = l.slice(i, i + n);
+      let x = -f.reduce((s, g) => s + g.w + 14, -14) / 2;
+      for (const g of f) { lugares.set(g.id, { x: x + g.w / 2, y: h + 16 + g.h / 2 }); x += g.w + 14; }
+      h += Math.max(...f.map((g) => g.h)) + 16;
+    }
+  }
+  return { lugares, h };
+}
+
+/** O principal no meio, os assuntos dos dois lados e os ramos abrindo para fora; deduções embaixo. O que você arrastou fica onde deixou. */
+function desenhar(pontos: Ponto[], gente: Gente[], alturaCentro: number) {
+  const pos = new Map<number, XY>([[CENTRO, { x: 0, y: 0 }]]);
   const porId = new Map(pontos.map((p) => [p.id, p]));
   const arvore = pontos.filter((p) => p.tipo !== 'deducao');
   const filhos = (id: number) => arvore.filter((p) => p.sob === id);
   const raizes = arvore.filter((p) => p.sob === null || !porId.has(p.sob))
     .sort((a, b) => Number(a.titulo === A_CLASSIFICAR) - Number(b.titulo === A_CLASSIFICAR) || a.id - b.id);
-  let y = 0;
-  const por = (p: Ponto, nivel: number): number => {
-    if (pos.has(p.id)) return pos.get(p.id)!.y;
-    const meus = filhos(p.id), inicio = y;
-    const alto = papel(p).h + 26;
-    let meio: number;
-    if (!meus.length) { meio = y + alto / 2; y += alto; }
-    else {
-      const ys = meus.map((f) => por(f, nivel + 1));
-      meio = (ys[0] + ys[ys.length - 1]) / 2;
-      y = Math.max(y, meio + alto / 2, inicio + alto);
-    }
-    pos.set(p.id, { x: -nivel * COLUNA, y: meio });
-    return meio;
+  const proprio = (p: Ponto) => papel(p).h + fileiras(gente, p.id).h + 28;
+  const abaixo = (p: Ponto): number => filhos(p.id).reduce((s, f) => s + alto(f), 0);
+  const alto = (p: Ponto): number => Math.max(proprio(p), abaixo(p)) + (p.tipo === 'linha' ? 26 : 0);
+  const por = (p: Ponto, x: number, topo: number) => {
+    const h = alto(p);
+    pos.set(p.id, { x, y: topo + (h - proprio(p) + papel(p).h) / 2 });
+    let y = topo + (h - abaixo(p)) / 2;
+    for (const f of filhos(p.id)) { por(f, x + Math.sign(x) * COLUNA, y); y += alto(f); }
   };
-  // Assuntos fechados seguidos se alternam em duas colunas: o quadro fica mais baixo e a letra, maior.
-  let lado = [0, 0], vez = 0;
-  for (const r of raizes) {
-    if (filhos(r.id).length) { y = Math.max(y, ...lado); por(r, 0); y += 30; lado = [y, y]; vez = 0; continue; }
-    const alto = papel(r).h + 44;
-    pos.set(r.id, { x: -vez * 300, y: lado[vez] + alto / 2 });
-    lado[vez] += alto; vez = lado[0] <= lado[1] ? 0 : 1;
+  let fundo = alturaCentro / 2 + fileiras(gente, CENTRO).h;
+  // Alterna os lados pela ordem, e não pela altura: abrir um ramo não troca ninguém de lado.
+  for (const lado of [0, 1]) {
+    const meus = raizes.filter((_, i) => i % 2 === lado), total = meus.reduce((s, r) => s + alto(r), 0);
+    let y = -total / 2;
+    for (const r of meus) { por(r, lado ? PRIMEIRA : -PRIMEIRA, y); y += alto(r); }
+    fundo = Math.max(fundo, total / 2);
   }
-  y = Math.max(y, ...lado);
-  const metade = y / 2;
-  for (const [id, p] of pos) pos.set(id, { x: p.x, y: p.y - metade });
   for (const p of arvore) if (p.pos) pos.set(p.id, p.pos);
 
   const deds = pontos.filter((p) => p.tipo === 'deducao');
@@ -85,14 +90,12 @@ function desenhar(pontos: Ponto[]) {
   const alvo = deds.map((d) => ({ d, n: fundura(d) })).sort((a, b) => a.n - b.n || a.d.id - b.d.id);
   for (const { d, n } of alvo) {
     if (d.pos) { pos.set(d.id, d.pos); continue; }
-    const ys = d.bases.map((b) => pos.get(b)?.y).filter((v) => v !== undefined) as number[];
-    const centro = ys.length ? ys.reduce((s, v) => s + v, 0) / ys.length : 0, x = n * COLUNA;
-    let livre = centro; // desce ou sobe até não encostar
-    for (let i = 0; i < 40 && [...pos.values()].some((o) => Math.abs(o.x - x) < 300 && Math.abs(o.y - livre) < 150); i++) livre = centro + (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2) * 110;
-    pos.set(d.id, { x, y: livre });
+    const xs = d.bases.map((b) => pos.get(b)?.x).filter((v) => v !== undefined) as number[];
+    const meio = xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0, y = fundo + 150 + (n - 1) * 240;
+    let livre = meio; // vai para os lados até não encostar
+    for (let i = 0; i < 40 && [...pos.values()].some((o) => Math.abs(o.y - y) < 200 && Math.abs(o.x - livre) < 270); i++) livre = meio + (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2) * 90;
+    pos.set(d.id, { x: livre, y });
   }
-  const xs = deds.map((d) => pos.get(d.id)!.x);
-  pos.set(CONCLUSAO, { x: (xs.length ? Math.max(...xs) : 0) + COLUNA + 60, y: 0 });
   return pos;
 }
 
@@ -110,55 +113,49 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
   const [elo, setElo] = useState<{ de: number; para: number; x: number; y: number } | null>(null);
   const gesto = useRef<{ tipo: 'no' | 'fundo' | 'pessoa'; id: number; x: number; y: number; andou: boolean } | null>(null);
   const [pessoaSel, setPessoaSel] = useState<number | null>(null);
+  useEffect(() => { if (sel) setPessoaSel(null); }, [sel]); // um cartão aberto por vez
 
   const todos = montarPontos(dados);
   const pontos = todos.filter((p) => (verDesc ? !p.oculto || p.repete : !p.oculto && p.estado !== 'descartado')).map((p) => (movidos[p.id] ? { ...p, pos: movidos[p.id] } : p));
   const porId = new Map(pontos.map((p) => [p.id, p]));
-  const pos = desenhar(pontos);
-  if (arrasto && arrasto.id > 0) pos.set(arrasto.id, arrasto.para);
-
-  // Pessoas ficam à esquerda, na altura dos pontos em que aparecem; organizações, em colunas próprias depois delas.
-  const principal = chaveNome(dados.caso.entendimento?.quem?.[0] ?? '');
   const porIdTodos = new Map(todos.map((p) => [p.id, p]));
-  const gente = (dados.pessoas as Pessoa[]).filter((x) => !x.oculta && (x.tipo === 'organizacao' ? verOrgs : verPessoas)).map((x) => {
+  const noCaso = (dados.pessoas as Pessoa[]).filter((x) => !x.oculta).map((x) => {
     const dela = todos.filter((p) => p.tipo !== 'deducao' && p.estado !== 'descartado' && aparece(x.apelidos, p));
-    // Ponto escondido liga pelo ancestral visível mais próximo.
-    const visiveis = new Set<number>();
-    for (const p of dela) {
+    return { ...x, dela, n: dela.length };
+  });
+  const entendido = dados.caso.entendimento;
+  const centro = escolherCentro(noCaso, entendido, dados.caso.principal);
+  const gente = noCaso.filter((x) => x.id === centro?.id || (x.n && (x.tipo === 'organizacao' ? verOrgs : verPessoas))).map((x) => {
+    // Ponto escondido acende pelo ancestral visível mais próximo.
+    const visiveis = new Set<number>(), vezes = new Map<number, number>();
+    for (const p of x.dela) {
       let a: Ponto | undefined = p;
       for (let i = 0; a && !porId.has(a.id) && i < 20; i++) a = a.sob === null ? undefined : porIdTodos.get(a.sob);
       if (a && porId.has(a.id)) visiveis.add(a.id);
+      if (p.linhaDe !== null && porId.has(p.linhaDe)) vezes.set(p.linhaDe, (vezes.get(p.linhaDe) ?? 0) + 1);
     }
-    const org = x.tipo === 'organizacao', grande = !org && x.apelidos.includes(principal), w = org ? 200 : grande ? 180 : 130;
+    // Um fio só: para o assunto em que mais aparece.
+    const em = [...vezes].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? CENTRO;
+    const org = x.tipo === 'organizacao', principal = x.id === centro?.id, w = principal ? (org ? 240 : 200) : org ? 200 : 130;
     const linhasNome = quebrar(x.nome, org ? 17 : Math.floor(w / 8), org ? 3 : 2);
-    return { ...x, dela, visiveis: [...visiveis], principal: grande, w, linhasNome, h: org ? 48 + linhasNome.length * 20 : w + 14 + linhasNome.length * 18 };
-  }).filter((x) => x.principal || x.dela.length);
-  const esquerda = Math.min(0, ...[...pos.values()].map((p) => p.x)) - COLUNA;
-  const altura = (x: (typeof gente)[number]) => (x.visiveis.length ? x.visiveis.reduce((s, i) => s + pos.get(i)!.y, 0) / x.visiveis.length : 0);
+    return { ...x, em, principal, pos: principal ? null : x.pos, visiveis: [...visiveis], w, linhasNome, h: org ? 48 + linhasNome.length * 20 : w + 14 + linhasNome.length * 18 };
+  });
+  const principal = gente.find((x) => x.principal);
+  const tema = quebrar(entendido?.elementos?.[0]?.nome || dados.caso.titulo, 20, 3);
+  const caixaCentro = principal ?? { w: 260, h: 76 + tema.length * 26 };
+  const penduradas = gente.filter((x) => !x.principal);
+  const pos = desenhar(pontos, penduradas, caixaCentro.h);
+  if (arrasto && arrasto.id > 0) pos.set(arrasto.id, arrasto.para);
+  const medida = (i: number) => (i === CENTRO ? caixaCentro : papel(porId.get(i)!));
   const lugar = new Map<number, XY>();
-  // Muita gente vira várias colunas, para a fila de fotos não encolher o quadro.
-  const ys = [...pos.values()].map((p) => p.y), topoY = Math.min(...ys) - 60, baseY = Math.max(Math.max(...ys) + 60, topoY + 640);
-  let usadas = 0;
-  for (const tipo of ['pessoa', 'organizacao']) {
-  const soltas = gente.filter((x) => !x.pos && x.tipo === tipo).sort((a, b) => altura(a) - altura(b));
-  const colunas = Math.ceil(soltas.reduce((s, x) => s + x.h + 30, 0) / (baseY - topoY));
-  for (let c = 0; c < colunas; c++) {
-    const fila = soltas.filter((_, i) => i % colunas === c);
-    let chao = topoY, falta = fila.reduce((s, x) => s + x.h + 30, 0);
-    for (const x of fila) {
-      const y = Math.max(chao, Math.min(altura(x) - x.h / 2, baseY - falta)) + x.h / 2;
-      lugar.set(x.id, { x: esquerda - (usadas + c) * 230, y });
-      chao = y + x.h / 2 + 30; falta -= x.h + 30;
-    }
+  for (const em of new Set(penduradas.map((x) => x.em))) {
+    const c = pos.get(em)!, y = c.y + medida(em).h / 2;
+    for (const [i, d] of fileiras(penduradas, em).lugares) lugar.set(i, { x: c.x + d.x, y: y + d.y });
   }
-  usadas += colunas;
-  }
-  for (const x of gente) if (x.pos) lugar.set(x.id, x.pos);
+  for (const x of penduradas) if (x.pos) lugar.set(x.id, x.pos);
+  if (principal) lugar.set(principal.id, pos.get(CENTRO)!);
   if (arrasto && arrasto.id < 0) lugar.set(-arrasto.id, arrasto.para);
-  const { b, texto } = estadoConclusao(dados);
-  const resumo = texto ? frase(texto) : b.ativos.length ? 'Clique para a IA escrever.' : 'Nenhum ponto ligado.';
   const conta = new Set(usados(todos).map((p) => p.id));
-  const baseDeOutra = new Set(dados.elos.map((e: any) => e.de));
 
   useEffect(() => {
     const el = caixa.current!;
@@ -183,14 +180,14 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
   // Enquadra o desenho inteiro, contando o espaço do título e dos atalhos.
   const enquadrar = () => {
     const caixaDe = (c: XY, w: number, h: number) => ({ x0: c.x - w / 2 - 16, x1: c.x + w / 2 + 16, y0: c.y - h / 2 - 16, y1: c.y + h / 2 + 16 });
-    const l = [...pos].map(([i, p]) => { const t = papel(porId.get(i), resumo); return caixaDe(p, t.w, t.h); })
+    const l = [...pos].map(([i, p]) => { const t = medida(i); return caixaDe(p, t.w, t.h); })
       .concat(gente.map((x) => caixaDe(lugar.get(x.id)!, x.w, x.h)));
     const x0 = Math.min(...l.map((c) => c.x0)), x1 = Math.max(...l.map((c) => c.x1)), y0 = Math.min(...l.map((c) => c.y0)), y1 = Math.max(...l.map((c) => c.y1));
     const topo = 76, pe_ = 30, z = Math.min(1.15, (tam.w - 70) / (x1 - x0), (tam.h - topo - pe_) / (y1 - y0));
     setVista({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 - (topo - pe_) / 2 / z, z });
   };
   // Refaz o enquadramento ao abrir ou fechar um ramo e quando a janela muda.
-  const desenho = `${tam.w}x${tam.h}:${pontos.map((p) => p.id).join(',')}:${gente.map((x) => x.id).join(',')}`;
+  const desenho = `${tam.w}x${tam.h}:${pontos.map((p) => p.id).join(',')}:${gente.map((x) => x.id).join(',')}:${principal?.id}`;
   useEffect(() => { if (tam.w && pontos.length) enquadrar(); }, [desenho]);
 
   const v = vista ?? { x: -60, y: 0, z: 0.8 };
@@ -213,7 +210,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (!g.andou && Math.hypot(dx, dy) < 6) return;
     g.andou = true;
-    if (g.tipo === 'fundo' || g.id === CONCLUSAO) {
+    if (g.tipo === 'fundo' || (g.tipo === 'pessoa' && g.id === principal?.id)) { // o centro não sai do lugar
       g.x = e.clientX; g.y = e.clientY;
       setVista({ ...v, x: v.x - dx / v.z, y: v.y - dy / v.z });
       return;
@@ -248,6 +245,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
     }
   };
 
+  const acesa = gente.find((x) => x.id === pessoaSel), acesos = new Set(acesa?.visiveis);
   const escolhido = sel ? porId.get(sel) : undefined;
   const lugarCartao = (p: XY, r: number) => {
     const alto = Math.min(520, tam.h * 0.62) + 70; // o máximo da folha, no globals.css
@@ -256,8 +254,8 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
   };
   const linhas: { de: number; para: number; tipo: string; acesa: boolean }[] = [
     ...dados.elos.filter((e: any) => porId.has(e.de) && porId.has(e.para)).map((e: any) => ({ de: e.de, para: e.para, tipo: porId.get(e.para)!.estado === 'confirmado' ? 'elo' : 'elo sugerida', acesa: conta.has(e.de) && conta.has(e.para) })),
-    // Ao caso ligam só os assuntos e as deduções que não alimentam outra.
-    ...pontos.filter((p) => (p.tipo === 'linha' || p.tipo === 'deducao') && !baseDeOutra.has(p.id)).map((p) => ({ de: p.id, para: CONCLUSAO, tipo: p.tipo === 'deducao' && p.estado !== 'confirmado' ? 'topo sugerida' : 'topo', acesa: conta.has(p.id) })),
+    // Ao centro ligam só os assuntos. Esse fio organiza o caso, não afirma ligação: cor neutra e sem rótulo.
+    ...pontos.filter((p) => p.tipo !== 'deducao' && (p.sob === null || !porId.has(p.sob))).map((p) => ({ de: p.id, para: CENTRO, tipo: 'topo', acesa: conta.has(p.id) })),
     // Cada linha ou informação tem um fio só: o do pai.
     ...pontos.filter((p) => p.tipo !== 'deducao' && p.sob !== null && porId.has(p.sob)).map((p) => ({ de: p.id, para: p.sob!, tipo: 'dentro', acesa: conta.has(p.id) })),
   ];
@@ -269,10 +267,22 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
     const k = a ? raizes.indexOf(a.id) : -1;
     return k < 0 ? '#f3efe2' : CORES[k % CORES.length];
   };
-  const alfinete = (i: number) => pino(pos.get(i)!, papel(porId.get(i), resumo).h);
+  // O fio do centro sai de trás do retrato.
+  const alfinete = (i: number) => (i === CENTRO ? pos.get(CENTRO)! : pino(pos.get(i)!, papel(porId.get(i)!).h));
   const alfinetePessoa = (x: (typeof gente)[number]) => {
     const c = lugar.get(x.id)!;
     return x.tipo === 'organizacao' ? { x: c.x + x.w / 2 - 14, y: c.y - x.h / 2 + 8 } : pino(c, x.h); // no canto, para não cobrir a faixa
+  };
+  const desenharFio = (l: (typeof linhas)[number]) => {
+    const d = fio(alfinete(l.de), alfinete(l.para));
+    return (
+      <g key={`${l.de}-${l.para}`} className={`linha-fio ${l.tipo}${l.acesa ? '' : ' apagada'}${confirmado(l.de, todos, conta) ? '' : ' nao-confirmada'}`}>
+        <path d={d} className="sombra" />
+        <path d={d} className="corpo" stroke={l.tipo === 'topo' ? '#efe6d2' : l.tipo.includes('sugerida') ? '#8e5fd0' : cor(l.de)} />
+        <path d={d} className="trama" />
+        {l.tipo.startsWith('elo') && <path d={d} className="pega" onPointerDown={(e) => { e.stopPropagation(); const r = caixa.current!.getBoundingClientRect(); setElo({ de: l.de, para: l.para, x: e.clientX - r.left, y: e.clientY - r.top }); }} />}
+      </g>
+    );
   };
 
   return (
@@ -287,6 +297,9 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
           <linearGradient id="vidro" x2="1" y2="1"><stop stopColor="#fff" stopOpacity={0.34} /><stop offset="0.42" stopColor="#fff" stopOpacity={0.05} /><stop offset="0.43" stopColor="#fff" stopOpacity={0} /><stop offset="1" stopOpacity={0.18} /></linearGradient>
           <radialGradient id="brilho" cx="0.34" cy="0.3" r="0.75"><stop stopColor="#fff" stopOpacity={0.95} /><stop offset="0.22" stopColor="#fff" stopOpacity={0.3} /><stop offset="0.5" stopOpacity={0} /><stop offset="1" stopOpacity={0.6} /></radialGradient>
         </defs>
+        {/* Atrás dos papéis, para não riscar o texto. */}
+        {linhas.map(desenharFio)}
+        {penduradas.filter((x) => x.em !== CENTRO || pontos.length).map((x) => <path key={`f${x.id}`} d={fio(alfinetePessoa(x), alfinete(x.em))} className={`fio-pessoa${x.tipo === 'organizacao' ? ' org' : ''}`} />)}
         {pontos.map((p) => {
           const a = pos.get(p.id)!, { w, h, partes, corpo, topo, tipo: forma } = papel(p), ded = p.tipo === 'deducao';
           const tipo = forma !== 'postit' ? forma : ded ? (p.estado !== 'confirmado' ? 'lilas' : 'ficha') : p.e_linha ? 'assunto' : 'nota';
@@ -299,7 +312,7 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
           const escondidos = ded ? 0 : p.guardados;
           return (
             <g key={p.id} transform={`translate(${a.x} ${a.y})`} onPointerDown={(e) => apertar(e, 'no', p.id)}
-              className={`no ${tipo} ${p.estado}${vale ? '' : ' desligado'}${sel === p.id ? ' aceso' : ''}${arrasto?.alvo === p.id ? ' alvo' : ''}${ded && !p.texto ? ' pensando' : ''}`}>
+              className={`no ${tipo} ${p.estado}${vale ? '' : ' desligado'}${sel === p.id || acesos.has(p.id) ? ' aceso' : ''}${acesos.has(p.id) ? ' citado' : ''}${arrasto?.alvo === p.id ? ' alvo' : ''}${ded && !p.texto ? ' pensando' : ''}`}>
               <g className="corpo-no">
                 <g transform={`rotate(${giro(p.id)} 0 ${10 - h / 2})`}>
                   <path d={contorno} className="folha" />
@@ -354,35 +367,20 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
             </g>
           );
         })}
-        {pontos.length > 0 && (() => {
-          const a = pos.get(CONCLUSAO)!, { w, h, corpo } = papel(undefined, resumo);
-          return (
-            <g transform={`translate(${a.x} ${a.y})`} className={`no conclusao${b.ativos.length ? '' : ' desligado'}${texto ? '' : ' antiga'}${sel === CONCLUSAO ? ' aceso' : ''}`}
-              onPointerDown={(e) => apertar(e, 'no', CONCLUSAO)}>
-              <g className="corpo-no">
-                {['folha', 'fibra', 'luz'].map((c) => <rect key={c} x={-w / 2} y={-h / 2} width={w} height={h} className={c} fill={`url(#${c})`} />)}
-                <text y={40 - h / 2} textAnchor="middle" className="carimbo">CONCLUSÃO</text>
-                <text y={70 - h / 2} textAnchor="middle" className="resumo">{corpo.map((t, i) => <tspan key={i} x={0} dy={i ? 20 : 0}>{t}</tspan>)}</text>
-              </g>
+        {pontos.length > 0 && !principal && (
+          <g className="no tema">
+            <g className="corpo-no">
+              {['folha', 'fibra', 'luz'].map((c) => <rect key={c} x={-caixaCentro.w / 2} y={-caixaCentro.h / 2} width={caixaCentro.w} height={caixaCentro.h} className={c} fill={`url(#${c})`} />)}
+              <text y={38 - caixaCentro.h / 2} textAnchor="middle" className="carimbo">TEMA</text>
+              <text y={70 - caixaCentro.h / 2} textAnchor="middle" className="manchete">{tema.map((l, i) => <tspan key={i} x={0} dy={i ? 26 : 0}>{l}</tspan>)}</text>
             </g>
-          );
-        })()}
-        {gente.flatMap((x) => x.visiveis.map((i) => <path key={`p${x.id}-${i}`} d={fio(alfinetePessoa(x), alfinete(i))} className={`fio-pessoa${x.tipo === 'organizacao' ? ' org' : ''}${pessoaSel === x.id ? ' aceso' : ''}`} />))}
-        {linhas.map((l) => {
-          const d = fio(alfinete(l.de), alfinete(l.para));
-          return (
-            <g key={`${l.de}-${l.para}`} className={`linha-fio ${l.tipo}${l.acesa ? '' : ' apagada'}${confirmado(l.de, todos, conta) ? '' : ' nao-confirmada'}`}>
-              <path d={d} className="sombra" />
-              <path d={d} className="corpo" stroke={l.tipo.includes('sugerida') ? '#8e5fd0' : cor(l.de)} />
-              <path d={d} className="trama" />
-              {l.tipo.startsWith('elo') && <path d={d} className="pega" onPointerDown={(e) => { e.stopPropagation(); const r = caixa.current!.getBoundingClientRect(); setElo({ de: l.de, para: l.para, x: e.clientX - r.left, y: e.clientY - r.top }); }} />}
-            </g>
-          );
-        })}
+          </g>
+        )}
+        {acesa && acesa.visiveis.map((i) => <path key={`a${i}`} d={fio(alfinetePessoa(acesa), alfinete(i))} className="fio-pessoa aceso" />)}
         {(dados.relacoes ?? []).filter((r: any) => porId.has(r.de) && porId.has(r.para)).map((r: any) => {
           const a = alfinete(r.de), c = alfinete(r.para);
-          // Arco para o lado, maior quanto mais longe: relações na mesma coluna não se cobrem.
-          const mx = (a.x + c.x) / 2 - 30 - Math.hypot(c.x - a.x, c.y - a.y) / 3, my = (a.y + c.y) / 2;
+          // Arco para fora do centro, maior quanto mais longe: relações na mesma coluna não se cobrem.
+          const mx = (a.x + c.x) / 2 + (a.x + c.x < 0 ? -1 : 1) * (30 + Math.hypot(c.x - a.x, c.y - a.y) / 3), my = (a.y + c.y) / 2;
           return <g key={`r${r.id}`} className={`relacao${r.confirmada ? '' : ' nao-confirmada'}`}>
             <path d={`M${a.x} ${a.y} Q${mx} ${my} ${c.x} ${c.y}`} />
             <text x={(a.x + 2 * mx + c.x) / 4} y={my} textAnchor="middle">{RELACOES[r.tipo] ?? r.tipo}</text>
@@ -392,28 +390,26 @@ export function Rede({ id, dados, recarregar, sel, setSel, verDesc, verPessoas, 
           const de = gente.find((g) => g.id === v.de), para = gente.find((g) => g.id === v.para);
           if (!de || !para || todos.find((x) => x.id === v.ponto_id)?.estado === 'descartado') return null;
           const a = alfinetePessoa(de), c = alfinetePessoa(para);
-          // Arco para o vão à direita das fotos, para o rótulo não sair da tela. Contínuo só se o ponto da fonte está confirmado.
-          const mx = Math.max(a.x, c.x) + 190 + Math.abs(c.y - a.y) / 6, my = (a.y + c.y) / 2;
+          // Arco para baixo, longe dos rostos. Contínuo só se o ponto da fonte está confirmado.
+          const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2 + 60 + Math.abs(c.x - a.x) / 6;
           return <g key={`v${v.id}`} className={`relacao${confirmado(v.ponto_id, todos, conta) ? '' : ' nao-confirmada'}`}>
             <path d={`M${a.x} ${a.y} Q${mx} ${my} ${c.x} ${c.y}`} />
-            <text x={(a.x + 2 * mx + c.x) / 4} y={my} textAnchor="middle">{VINCULOS[v.tipo] ?? v.tipo}</text>
+            <text x={mx} y={(a.y + 2 * my + c.y) / 4} textAnchor="middle">{VINCULOS[v.tipo] ?? v.tipo}</text>
           </g>;
         })}
         {arrasto && arrasto.id > 0 && <path d={fio(arrasto.de, arrasto.para)} className="fantasma" />}
         {[...pontos.map((p) => ({ k: `${p.id}`, c: alfinete(p.id), cor: cor(p.id) })), ...gente.map((x) => ({ k: `p${x.id}`, c: alfinetePessoa(x), cor: CORES[x.tipo === 'organizacao' ? 1 : 0] })),
-          ...(pontos.length ? [{ k: 'c', c: alfinete(CONCLUSAO), cor: CORES[3] }] : [])].map((x) => (
+          ...(pontos.length && !principal ? [{ k: 'c', c: pino(pos.get(CENTRO)!, caixaCentro.h), cor: CORES[3] }] : [])].map((x) => (
           <g key={x.k} className="alfinete" transform={`translate(${x.c.x} ${x.c.y})`}><ellipse cx={6} cy={9} rx={9} ry={6} className="sombra" /><circle r={9} fill={x.cor} /><circle r={9} fill="url(#brilho)" /></g>))}
       </svg>
       {escolhido && !arrasto && <div className="flutua" style={lugarCartao(pos.get(escolhido.id)!, papel(escolhido).w / 2)}>
         <CartaoPonto key={escolhido.id} p={escolhido} todos={todos} busca={dados.ramos.filter((r: any) => r.ponto_id === escolhido.id).at(-1)} recarregar={recarregar} escolher={setSel} fechar={() => setSel(null)} />
       </div>}
-      {sel === CONCLUSAO && <div className="flutua" style={lugarCartao(pos.get(CONCLUSAO)!, papel(undefined, resumo).w / 2)}>
-        <Conclusao id={id} dados={dados} recarregar={recarregar} escolher={setSel} fechar={() => setSel(null)} />
-      </div>}
       {(() => {
-        const x = gente.find((g) => g.id === pessoaSel);
+        const x = acesa;
         return x && !arrasto && <div className="flutua" style={lugarCartao(lugar.get(x.id)!, x.w / 2)}>
           <CartaoPessoa key={x.id} p={x} outras={(dados.pessoas as Pessoa[]).filter((o) => o.id !== x.id)} pontos={x.dela} vinculos={dados.vinculos ?? []} todos={todos} recarregar={recarregar}
+            noCentro={x.principal} fixado={dados.caso.principal === x.id} centralizar={(pessoa) => fazer(() => api(`casos/${id}/centro`, 'PUT', { pessoa }), recarregar)}
             escolher={(i) => { setPessoaSel(null); setSel(i); }} fechar={() => setPessoaSel(null)} />
         </div>;
       })()}

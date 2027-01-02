@@ -304,3 +304,6 @@ Siga as pistas que ligam pessoas, empresas, dinheiro, lugares e datas, e pergunt
 Procure o documento original e pelo menos duas fontes independentes. Ligação no quadro é pista, não prova: só afirme o que a fonte sustenta.
 Ouça o outro lado, proteja o sigilo da fonte (Constituição, art. 5º, XIV) e não exponha quem não tem relação com o caso.'
 from marca on conflict do nothing;
+
+-- quem fica no centro do quadro; nulo = escolha automática (escolherCentro, em pessoas.ts)
+alter table casos add column if not exists principal int references pessoas(id) on delete set null;

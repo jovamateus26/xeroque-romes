@@ -228,6 +228,8 @@ Uso no app 💡: é a melhor base para a automação, porque a pergunta "como a 
 
 Manter o visual e a árvore que você aprovou. O padrão entra como camada de informação.
 
+**Centro** 💡 (02/01/2027): a pessoa, organização ou tema principal no meio, os assuntos saindo dos dois lados e as deduções embaixo. O fio do centro só organiza, sem rótulo: o centro pode ser a vítima. Cada pessoa tem um fio só; as outras menções acendem ao clicar. A conclusão virou o resumo, num painel ao lado.
+
 **Tipos de ponto** 💡: pessoa, organização, local, evento, documento, objeto ou veículo, conta ou contato digital, alegação, hipótese.
 
 **Convenção de linha** ✅ (manual da UNODC): **contínua** para vínculo confirmado, **tracejada** para suspeito. Confirmado é o avaliado como **A1, A2, B1 ou B2**; qualquer outra nota é não confirmado. Podemos adotar a regra como está 💡.
@@ -324,6 +326,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 - [x] Senha de acesso e chaves de API cifradas
 - [x] Descarte pelo prazo de guarda
 - [x] Revisão da tela (02/01/2027): menu recolhido, cartões com seções fechadas, quadro com aparência de cortiça e papel; casos como pastas de arquivo e demais telas como folhas de papel
+- [x] Quadro em volta do principal, resumo em painel lateral e um fio por pessoa (02/01/2027)
 - [ ] Antes de uso profissional: disco criptografado, modo local
 
 ## 13. Situação das pendências

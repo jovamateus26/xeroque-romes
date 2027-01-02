@@ -12,9 +12,9 @@ The name is a Brazilian meme spelling of "Sherlock Holmes". The interface and th
 2. **Search and read:** web, news, videos and social networks through SearXNG. Pages that block access are kept as leads.
 3. **Build points:** anything related to the question becomes a clue, with no side and no true/false label.
 4. **Investigation board** (post-its, polaroids and coloured strings): drag one post-it onto another to get a deduction that uses only the connected points.
-5. **Conclusion:** changes as you switch points on and off.
+5. **Case summary:** a side panel (C key) that changes as you switch points on and off.
 
-People named in a case appear on the board next to the points they are in. Public figures get a photo from Wikimedia Commons automatically (marked for you to check); otherwise a news cover image can be suggested, with credit, for you to confirm. People are stored in a bank shared across cases. No face recognition. Names are sent to Wikimedia and to your AI provider; news photos remain their owners' property.
+The main person, organisation or theme sits at the centre and the topics branch out from it; you can put anyone else there from their card. Each other person has a single string, to the topic where they appear most; click them to light up every point they are in. Public figures get a photo from Wikimedia Commons automatically (marked for you to check); otherwise a news cover image can be suggested, with credit, for you to confirm. People are stored in a bank shared across cases. No face recognition. Names are sent to Wikimedia and to your AI provider; news photos remain their owners' property.
 
 ## News checking
 
