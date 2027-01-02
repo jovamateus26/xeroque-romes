@@ -51,6 +51,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 | `app/src/lib/pipeline.ts` | Passos da investigação e pedidos à IA |
 | `app/src/lib/entendimento.ts` | Entendimento do pedido (parte em código) |
 | `app/src/lib/linhas.ts` | Elementos centrais, balanço e origens independentes |
+| `app/src/lib/quadro.ts` | Organização do quadro: tamanho por volume de material, lugar de cada papel e caminho dos fios |
 | `app/src/app/componentes/rede.tsx` e `app/src/app/texturas/` | Quadro (SVG) e as texturas de cortiça, papel e moldura, geradas por código |
 | `app/src/lib/peneira.ts` | Filtro de trechos e conferência de citações |
 | `app/src/lib/captura.ts` | Busca (SearXNG) e captura de páginas |

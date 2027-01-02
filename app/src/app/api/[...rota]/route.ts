@@ -174,8 +174,11 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       return { ok: true };
     }
     if (c === 'posicoes' && m === 'POST') {
-      const lista = ((await corpo(req)).lista ?? []).filter((p: any) => Number.isInteger(p?.id) && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 500);
-      for (const p of lista) await q('update pontos set pos=$3 where id=$1 and caso_id=$2 and pos is null', [p.id, id, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })]);
+      const d = await corpo(req); // desfaz o arrumar; o que você moveu depois dele fica
+      for (const tabela of ['pontos', 'pessoas'] as const) {
+        const lista = (Array.isArray(d[tabela]) ? d[tabela] : []).filter((p: any) => Number.isInteger(p?.id) && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 500);
+        for (const p of lista) await q(`update ${tabela} set pos=$3 where id=$1 and caso_id=$2 and pos is null`, [p.id, id, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })]);
+      }
       return { ok: true };
     }
     if (c === 'agrupar' && m === 'POST') { await pedirAgrupamento(id); return { ok: true }; }

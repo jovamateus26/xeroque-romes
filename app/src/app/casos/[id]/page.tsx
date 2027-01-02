@@ -27,6 +27,7 @@ export default function PaginaCaso() {
   const [verOrgs, setVerOrgs] = useState(true);
   const [resumo, setResumo] = useState(() => typeof window === 'undefined' || localStorage.getItem('resumo') !== 'fechado');
   const [arrumado, setArrumado] = useState(0);
+  const [antes, setAntes] = useState<object | null>(null); // posições de antes do arrumar, para desfazer
   const { dados, erro, recarregar } = useDados(`casos/${id}`, 2000);
   const { dados: perfis } = useDados<Perfil[]>('perfis', 30_000);
 
@@ -53,8 +54,12 @@ export default function PaginaCaso() {
   const antigo = !caso.entendimento?.elementos && caso.estado === 'concluido';
   const item = ([, tecla, nome]: [string, string, string]) => <button key={nome} onClick={() => abrir(nome)}>{nome}<kbd>{tecla}</kbd></button>;
   const ocultas = dados.pessoas.filter((p: any) => p.oculta);
-  const arrumar = () => confirm('Refazer a posição de todos os pontos e pessoas? O que você arrastou volta ao lugar automático.')
-    && fazer(() => api(`casos/${id}/arrumar`, 'POST'), async () => { await recarregar(); setArrumado((n) => n + 1); }); // remonta o quadro, sem as posições locais
+  const posicionar = (rota: string, corpo: object | undefined, depois: object | null) =>
+    fazer(() => api(`casos/${id}/${rota}`, 'POST', corpo), async () => { await recarregar(); setArrumado((n) => n + 1); setAntes(depois); }); // remonta o quadro, sem as posições locais
+  const arrumar = () => {
+    const movidos = (l: any[]) => l.filter((x) => x.pos).map((x) => ({ id: x.id, ...x.pos }));
+    return posicionar('arrumar', undefined, { pontos: movidos(dados.pontos), pessoas: movidos(dados.pessoas) });
+  };
   const andando = caso.livre?.ligado || dados.ramos.some((r: any) => r.etapa !== 'fim');
 
   return (
@@ -79,6 +84,8 @@ export default function PaginaCaso() {
         <PrazoVencido id={id} titulo={caso.titulo} ficha={caso.ficha} depois={() => rotas.push('/')} />
         {caso.aviso && <div className="cartao perigo"><strong>A IA parou a investigação.</strong> {caso.aviso}<div><small>Confira a chave, a cota ou o crédito em Configurações e clique em retomar.</small></div></div>}
       </div>
+      {antes && <div className="aviso-arrumar" role="status">Quadro organizado.
+        <button onClick={() => posicionar('posicoes', antes, null)}>Desfazer</button><button onClick={() => setAntes(null)} aria-label="Fechar aviso">✕</button></div>}
       <Menu id="menu-caso">
         {PRINCIPAIS.map(item)}
         <details><summary>Quadro</summary>
@@ -86,7 +93,7 @@ export default function PaginaCaso() {
           {dados.pessoas.some((p: any) => p.tipo === 'organizacao') && <button onClick={() => setVerOrgs(!verOrgs)}>{verOrgs ? 'Esconder' : 'Mostrar'} organizações</button>}
           {ocultas.length > 0 && <button onClick={() => fazer(() => Promise.all(ocultas.map((p: any) => api(`pessoas/${p.id}`, 'PATCH', { oculta: false }))), recarregar)}>Restaurar ocultos ({ocultas.length})</button>}
           <button onClick={() => setVerDesc(!verDesc)}>{verDesc ? 'Esconder' : 'Mostrar'} descartados</button>
-          <button onClick={arrumar}>Arrumar posições</button>
+          <button onClick={arrumar}>Organizar o quadro</button>
           <button onClick={() => fazer(() => api(`casos/${id}/agrupar`, 'POST'), recarregar)}>Agrupar “A classificar” <small>1 chamada à IA</small></button>
           <button onClick={() => fazer(() => api(`casos/${id}/sugerir`, 'POST'), recarregar)}>Sugerir deduções <small>1 chamada à IA</small></button>
         </details>
@@ -147,7 +154,9 @@ export default function PaginaCaso() {
 function Ajuda() {
   return (
       <ul>
-        <li>No <b>centro</b> fica a pessoa, organização ou tema principal; os assuntos saem dela para os dois lados. Para trocar, abra o cartão de alguém e use <b>Colocar no centro</b>. O fio claro do centro só organiza: não diz que há ligação.</li>
+        <li>No <b>centro</b> fica a pessoa, organização ou tema principal; os assuntos saem dela para os dois lados. Para trocar, abra o cartão de alguém e use <b>Colocar no centro</b>. O fio do centro só organiza: não diz que há ligação.</li>
+        <li><b>Tamanho</b> e proximidade do centro mostram quanto material há (informações e fontes independentes), <b>não</b> se é verdade. O fio é mais grosso perto do centro.</li>
+        <li><b>Clique</b> num papel para acender o caminho dele até o centro e o que se liga a ele. <b>☰ → Quadro → Organizar o quadro</b> refaz as posições, e dá para desfazer.</li>
         <li>Cada pessoa ou organização tem <b>um fio só</b>, para o assunto em que mais aparece. Clique nela para acender todos os pontos em que está.</li>
         <li>O <b>resumo</b> fica ao lado do quadro; a tecla <b>C</b> abre e fecha.</li>
         <li>Tudo fica no botão <b>☰</b>. As letras ao lado de cada item são atalhos de teclado. <b>Esc</b> fecha o que estiver aberto.</li>
