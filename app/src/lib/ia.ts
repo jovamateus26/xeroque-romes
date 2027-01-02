@@ -108,8 +108,8 @@ export async function perguntar<T>(o: Pedido): Promise<T> {
       const texto = await chamar(provedor, modelo, o, temperatura);
       ultimo = texto;
       const dados = lerJson(texto);
-      await q('insert into cache_ia (hash,modelo,resposta) values ($1,$2,$3) on conflict do nothing',
-        [hash, modelo, JSON.stringify(dados)]);
+      await q('insert into cache_ia (hash,modelo,resposta,caso_id) values ($1,$2,$3,$4) on conflict do nothing',
+        [hash, modelo, JSON.stringify(dados), o.casoId]);
       await decidiu({ casoId: o.casoId, tarefaId: o.tarefaId, quem: 'ia', acao: o.acao, modelo: nomeModelo,
         entrada, saida: dados, ms: Date.now() - inicio });
       return dados as T;

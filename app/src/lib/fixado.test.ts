@@ -7,7 +7,7 @@ import { pedirFixado } from './fixado';
 
 test('liga no IP conferido, sem consultar o nome de novo', async () => {
   let host = '';
-  const alvo = createServer((q, r) => { host = q.headers.host!; r.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync('olá')); }).listen(0, '127.0.0.1');
+  const alvo = createServer((q, r) => { host = q.headers.host!; r.writeHead(200, { 'content-encoding': 'GZip' }).end(gzipSync('olá')); }).listen(0, '127.0.0.1');
   await new Promise((ok) => alvo.on('listening', ok));
   const porta = (alvo.address() as AddressInfo).port;
   let consultas = 0;

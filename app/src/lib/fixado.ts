@@ -19,7 +19,7 @@ export async function pedirFixado(resolver: (host: string) => Promise<string | n
       try {
         const cabecalhos = new Headers();
         for (let i = 0; i < r.rawHeaders.length; i += 2) cabecalhos.append(r.rawHeaders[i], r.rawHeaders[i + 1]);
-        const como = r.headers['content-encoding'];
+        const como = r.headers['content-encoding']?.trim().toLowerCase();
         const abrir = como === 'br' ? createBrotliDecompress() : como === 'gzip' || como === 'deflate' ? createUnzip() : null;
         const corpo = abrir ? pipeline(r, abrir, () => {}) : r;
         const vazio = [204, 205, 304].includes(r.statusCode!);
