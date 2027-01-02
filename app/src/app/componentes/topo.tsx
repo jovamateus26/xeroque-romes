@@ -24,6 +24,7 @@ function Barra() {
         {dados?.falhas > 0 && <Link href="/fila">{dados.falhas} com falha</Link>}
         <Menu id="menu-app">
           {item('/', 'Casos', onde === '/')}
+          {item('/perfis', 'Perfis de investigação', onde === '/perfis')}
           {item('/fila', 'Fila de tarefas', onde === '/fila')}
           {item('/config', 'Configurações', onde === '/config')}
           <hr />

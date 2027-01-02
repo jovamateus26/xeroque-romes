@@ -269,3 +269,19 @@ create table if not exists descartes (
   id serial primary key, caso_id int not null, guardar_ate text, paginas int not null, pontos int not null,
   relatorios text[] not null default '{}', descartado_em timestamptz not null default now()
 );
+
+-- perfis de investigação: os quatro iniciais entram uma vez só; depois a lista é sua
+do $$ begin
+  if to_regclass('perfis') is null then
+    create table perfis (
+      id text primary key default gen_random_uuid()::text, nome text not null, aviso text not null default '',
+      ativo boolean not null default true, excluido boolean not null default false, criado_em timestamptz not null default now()
+    );
+    create unique index perfis_nome on perfis (lower(nome)) where not excluido;
+    insert into perfis (id,nome,aviso) values
+      ('cidadao','Curioso / cidadão','Reúna informação pública para entender um tema. Não exponha, acuse ou persiga pessoas. A isenção da LGPD só vale para fim particular e não econômico.'),
+      ('detetive','Detetive particular','Lei 13.432/2017: só matéria não criminal, de interesse privado do contratante, com contrato escrito e relatório ao final. Não participe de diligência policial.'),
+      ('advogado','Advogado (investigação defensiva)','Provimento 188/2018 da OAB: respeite sigilo, privacidade e o que depende de ordem judicial.'),
+      ('agente','Agente público','Este app não é homologado e pode enviar dados a terceiros: não coloque dado sigiloso.');
+  end if;
+end $$;

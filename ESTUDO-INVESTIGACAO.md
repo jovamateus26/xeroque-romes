@@ -299,7 +299,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 
 | Requisito | Hoje | Falta |
 |---|---|---|
-| Finalidade e perfil do caso | **Feito:** ficha do caso, opcional, com aviso por perfil; prazo vencido avisa e permite descartar | |
+| Finalidade e perfil do caso | **Feito:** ficha do caso, opcional, com aviso por perfil (perfis criados e editados por você); prazo vencido avisa e permite descartar | |
 | Nota de fonte e conteúdo | **Feito:** A–F / 1–6, com sugestão para o conteúdo | Confirmar contradições em caso real |
 | Confirmado ou suspeito | **Feito:** fio contínuo (A1, A2, B1, B2) ou tracejado | Fios de pessoa a ponto são menção; ligação entre pessoas é marcada por você, presa a um ponto com fonte |
 | Como a fonte sabe, fontes independentes, contradições | **Feito**, só com modelo na nuvem | Revisar a precisão: a IA pode errar a classificação |

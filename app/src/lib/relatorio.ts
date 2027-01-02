@@ -1,7 +1,7 @@
 /** Relatório do caso em um arquivo HTML só (ESTUDO-INVESTIGACAO.md, seção 8, "Modelo de relatório"). Só código: a IA não escreve nada aqui. */
 import { createHash } from 'node:crypto';
 import { FONTE, CONTEUDO, checar, confirmado } from './checagem';
-import { PERFIS, CAMPOS_FICHA } from './ficha';
+import { CAMPOS_FICHA } from './ficha';
 import { usados } from './linhas';
 import { TIPOS, dataPorExtenso, linhaDoTempo } from './tempo';
 import { RELACOES, VINCULOS } from './relacoes';
@@ -15,7 +15,7 @@ const endereco = (u: string) => (/^https?:\/\//i.test(u) ? `<a href="${esc(u)}" 
 
 export type Dados = {
   caso: any; pontos: any[]; apoios: any[]; relacoes: any[]; vinculos?: any[]; pessoas: { id?: number; nome: string; apelidos?: string[] }[];
-  capturas: any[]; falharam: any[]; modelos: string[]; geradoEm: Date;
+  capturas: any[]; falharam: any[]; perfil?: { nome: string; aviso: string }; modelos: string[]; geradoEm: Date;
 };
 
 export function montarRelatorio(d: Dados) {
@@ -74,8 +74,8 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid 
 <h1>Relatório de investigação</h1>
 <p><b>${esc(caso.titulo)}</b><br>Caso ${caso.id} · gerado em ${quando(d.geradoEm)} · criado em ${quando(caso.criado_em)}</p>
 <p><small>Gerado pelo Xeróque Romes, com uso de inteligência artificial. Não é laudo pericial nem veredito: “confirmado” significa apenas notas A1, A2, B1 ou B2 dadas por quem investiga. Confira as fontes antes de usar.</small></p>
-${secao('1. Identificação e finalidade', `<table>${[['Perfil', PERFIS[ficha.perfil]?.nome], ...CAMPOS_FICHA.filter(([k]) => k !== 'escopo' && k !== 'fora').map(([k, r]) => [r, ficha[k]])]
-    .map(([r, v]) => `<tr><th>${esc(r)}</th><td>${v ? esc(v) : '<span class="v">não informado</span>'}</td></tr>`).join('')}</table>${PERFIS[ficha.perfil] ? `<p><small>${esc(PERFIS[ficha.perfil].aviso)}</small></p>` : ''}`)}
+${secao('1. Identificação e finalidade', `<table>${[['Perfil', d.perfil?.nome], ...CAMPOS_FICHA.filter(([k]) => k !== 'escopo' && k !== 'fora').map(([k, r]) => [r, ficha[k]])]
+    .map(([r, v]) => `<tr><th>${esc(r)}</th><td>${v ? esc(v) : '<span class="v">não informado</span>'}</td></tr>`).join('')}</table>${d.perfil?.aviso ? `<p><small>${esc(d.perfil.aviso)}</small></p>` : ''}`)}
 ${secao('2. Pergunta, escopo e limites', `<p>Pedido: ${esc(caso.alegacao)}<br>Pergunta investigada: ${esc(ent.pergunta)}</p><p>Dentro do escopo: ${esc(ficha.escopo) || 'não informado'}<br>Fora do escopo: ${esc(ficha.fora) || 'não informado'}</p>`)}
 ${secao('3. Métodos e ferramentas', `<p>Busca e leitura de páginas públicas, sem contornar bloqueios; seleção de trechos por código; organização dos pontos por IA; notas e decisões por quem investiga.</p>${lista([
     `Buscas feitas: ${esc((caso.consultas ?? []).join(' | ')) || 'nenhuma registrada'}`,

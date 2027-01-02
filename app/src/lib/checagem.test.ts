@@ -42,8 +42,8 @@ test('linha contínua só com A1, A2, B1 ou B2', () => {
 });
 
 test('ficha só aceita o conhecido', () => {
-  assert.deepEqual(lerFicha({ perfil: 'detetive', finalidade: ' x ', intruso: 'y' }), { perfil: 'detetive', finalidade: 'x' });
-  assert.equal(lerFicha({ perfil: 'constructor', escopo: '  ' }), null);
+  assert.deepEqual(lerFicha({ perfil: 'detetive', finalidade: ' x ', intruso: 'y' }, ['detetive']), { perfil: 'detetive', finalidade: 'x' });
+  assert.equal(lerFicha({ perfil: 'constructor', escopo: '  ' }, ['detetive']), null);
 });
 
 test('prazo de guarda vence só depois do dia, no horário de Brasília', () => {
