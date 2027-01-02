@@ -261,3 +261,9 @@ create table if not exists vinculos (
   tipo text not null, ponto_id int not null references pontos(id) on delete cascade,
   unique (de, para, tipo, ponto_id), check (de <> para)
 );
+
+-- o que foi descartado: sem título, sem texto, sem nome de ninguém
+create table if not exists descartes (
+  id serial primary key, caso_id int not null, guardar_ate text, paginas int not null, pontos int not null,
+  relatorios text[] not null default '{}', descartado_em timestamptz not null default now()
+);

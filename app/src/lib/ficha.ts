@@ -12,6 +12,10 @@ export const CAMPOS_FICHA: [string, string, boolean][] = [
 ];
 export type Ficha = Record<string, string>;
 
+/** O prazo venceu: o dia marcado já passou, no horário de Brasília. */
+export const vencido = (ficha: Ficha | null | undefined, agora = new Date()) =>
+  /^\d{4}-\d\d-\d\d$/.test(ficha?.guardar_ate ?? '') && ficha!.guardar_ate < agora.toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+
 /** Só o que é conhecido, em texto e com limite; vazio vira null. */
 export function lerFicha(d: Record<string, unknown>): Ficha | null {
   const f: Ficha = {};

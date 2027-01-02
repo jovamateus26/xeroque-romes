@@ -1,7 +1,8 @@
 import { balanco } from '../../../lib/linhas';
-import { lerFicha } from '../../../lib/ficha';
+import { lerFicha, vencido } from '../../../lib/ficha';
 import { TIPOS, lerData } from '../../../lib/tempo';
 import { RELACOES, VINCULOS } from '../../../lib/relacoes';
+import { descartar } from '../../../lib/descarte';
 import { cifrar } from '../../../lib/segredo';
 import { DIAS, bloqueadoPor, confere, contarErro, cookie, lerCookie, novoToken, resumir, resumoToken, senhaServe, zerarErros } from '../../../lib/senha';
 import { lerLimite } from '../../../lib/limite';
@@ -104,9 +105,11 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
     return { trabalhador: Date.now() - visto < 30_000, pausado: await pausaGeral(), ...n };
   }
 
+  if (a === 'descartes' && m === 'GET') return q('select * from descartes order by id desc limit 200');
+
   if (a === 'casos') {
     if (!b && m === 'GET')
-      return q(`select c.id,c.titulo,c.alegacao,c.estado,c.etapa,c.criado_em,
+      return q(`select c.id,c.titulo,c.alegacao,c.estado,c.etapa,c.criado_em,c.ficha,
         (select count(*)::int from tarefas t where t.caso_id=c.id and t.estado in ('pendente','rodando')) abertas,
         (select count(*)::int from tarefas t where t.caso_id=c.id) tarefas,
         (select count(*)::int from capturas x where x.caso_id=c.id) capturas,
@@ -124,6 +127,14 @@ async function rotear(req: Request, rota: string[]): Promise<unknown> {
       if (ficha) await q('update casos set ficha=$2 where id=$1', [novo!.id, JSON.stringify(ficha)]);
       if (f.get('iniciar') === 'sim') await iniciarCaso(novo!.id);
       return { id: novo!.id };
+    }
+    if (b && !c && m === 'DELETE') {
+      const caso = await um('select ficha,estado from casos where id=$1', [id]);
+      if (!caso) throw new Erro('caso não encontrado', 404);
+      if (!vencido(caso.ficha)) throw new Erro('O prazo de guarda deste caso não venceu. Para descartar antes, mude a data na ficha.');
+      if (caso.estado === 'rodando') throw new Erro('Pause a investigação antes de descartar.');
+      await descartar(id);
+      return { ok: true };
     }
     if (c === 'acao' && m === 'POST') { await acaoCaso(id, (await corpo(req)).acao); return { ok: true }; }
     if (c === 'ficha' && m === 'PUT') {

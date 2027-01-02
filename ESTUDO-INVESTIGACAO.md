@@ -299,7 +299,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 
 | Requisito | Hoje | Falta |
 |---|---|---|
-| Finalidade e perfil do caso | **Feito:** ficha do caso, opcional, com aviso por perfil | Usar o prazo de guarda (hoje só é anotado) |
+| Finalidade e perfil do caso | **Feito:** ficha do caso, opcional, com aviso por perfil; prazo vencido avisa e permite descartar | |
 | Nota de fonte e conteúdo | **Feito:** A–F / 1–6, com sugestão para o conteúdo | Confirmar contradições em caso real |
 | Confirmado ou suspeito | **Feito:** fio contínuo (A1, A2, B1, B2) ou tracejado | Fios de pessoa a ponto são menção; ligação entre pessoas é marcada por você, presa a um ponto com fonte |
 | Como a fonte sabe, fontes independentes, contradições | **Feito**, só com modelo na nuvem | Revisar a precisão: a IA pode errar a classificação |
@@ -309,7 +309,7 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 | Tipo de relação entre pontos | **Feito:** onze tipos, criados no cartão; a IA sugere só confirma, contradiz e causou, com trecho | Revisar a precisão |
 | Data do fato e linha do tempo | **Feito:** data parcial ou completa, com o trecho; tela própria | A IA pode errar a data: conferir |
 | Relatório | **Feito:** HTML no modelo da seção 8, com SHA-256 do arquivo e de cada página coletada (tecla R) | Pacote ZIP com os originais e SHA256SUMS. Faltam assinatura digital e carimbo de tempo |
-| Segurança e LGPD | **Feito:** senha de acesso e chaves de API cifradas. Banco de pessoas entre casos | Criptografar os dados dos casos (hoje só por disco), descarte, modo local |
+| Segurança e LGPD | **Feito:** senha de acesso e chaves de API cifradas. Banco de pessoas entre casos. Descarte pelo prazo de guarda, confirmado por você e registrado | Criptografar os dados dos casos (hoje só por disco), modo local |
 
 ## 12. Plano de trabalho
 
@@ -322,7 +322,8 @@ O código confere depois: a citação existe no texto capturado? As premissas ap
 - [x] Exportar os arquivos originais junto do relatório (ZIP)
 - [ ] Matriz de hipóteses (opcional)
 - [x] Senha de acesso e chaves de API cifradas
-- [ ] Antes de uso profissional: disco criptografado, descarte, modo local
+- [x] Descarte pelo prazo de guarda
+- [ ] Antes de uso profissional: disco criptografado, modo local
 
 ## 13. Situação das pendências
 
